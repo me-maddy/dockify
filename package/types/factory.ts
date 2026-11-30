@@ -1,0 +1,1 @@
+export type DockFactory = (component: string) => React.ReactNode;
