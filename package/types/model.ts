@@ -1,5 +1,5 @@
 interface ModelNode {
-    id : string,
+    id: string,
     minWidth: number,
     width: number,
 }
@@ -12,7 +12,7 @@ interface ModelNodePanel<TData = any> extends ModelNode {
     closable: boolean;
     data?: TData;
     component: React.ComponentType<any>;
-    render?: React.ReactNode;
+    renderTitle?: React.ReactNode;
 }
 
 interface ModelNodeContainer extends ModelNode {
@@ -24,9 +24,9 @@ interface ModelNodeContainer extends ModelNode {
 }
 
 interface ModelNodeColumn extends ModelNode {
-    containers : ModelNodeContainer[]
+    containers: ModelNodeContainer[]
 }
 
 export interface Model {
-    columns : ModelNodeColumn[]
+    columns: ModelNodeColumn[]
 }

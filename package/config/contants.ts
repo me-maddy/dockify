@@ -1,0 +1,1 @@
+export const DEFAULT_DOCK_ZONE_THRESHOLD = 0.25;

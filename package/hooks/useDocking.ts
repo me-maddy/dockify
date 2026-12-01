@@ -1,14 +1,16 @@
-import { DockFactory } from "../types/factory"
-import { Model } from "../types/model";
+import { useContext } from "react";
+import { DockingContext } from "../components/DockProvider";
 
-interface UseDockingProps {
-    model : Model;
-    factory: DockFactory;
-    
-}
+/** Read the docking configuration from the nearest DockProvider. */
+export const useDocking = () => {
+    const context = useContext(DockingContext);
 
-const useDocking = ({model, factory}: UseDockingProps) => {
+    if (!context) {
+        throw new Error("useDocking must be used within a DockProvider");
+    }
 
-}
+    return context;
+};
 
-export default useDocking;
+export type { DockingContextValue as UseDockingReturn } from "../components/DockProvider";
+export type { DockProviderProps as UseDockingProps } from "../components/DockProvider";
