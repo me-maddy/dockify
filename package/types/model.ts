@@ -4,18 +4,18 @@ interface ModelNode {
     width: number,
 }
 
-interface ModelNodePanel<TData = any> extends ModelNode {
-    title?: string;
+export interface ModelNodePanel<TData = any> extends ModelNode {
+    title: string;
     maxWidth?: number;
     minHeightPercentage?: number;
     heightPercentage?: number;
     closable: boolean;
     data?: TData;
-    component: React.ComponentType<any>;
+    component: string;
     renderTitle?: React.ReactNode;
 }
 
-interface ModelNodeContainer extends ModelNode {
+export interface ModelNodeContainer extends ModelNode {
     panels: ModelNodePanel[];
     activePanelId: string;
     maxWidth?: number;
@@ -23,7 +23,7 @@ interface ModelNodeContainer extends ModelNode {
     heightPercentage?: number;
 }
 
-interface ModelNodeColumn extends ModelNode {
+export interface ModelNodeColumn extends ModelNode {
     containers: ModelNodeContainer[]
 }
 

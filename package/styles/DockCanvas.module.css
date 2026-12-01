@@ -120,3 +120,7 @@
 .dock-canvas-scroll-container::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;
 }
+
+.overflow-hidden {
+  overflow: hidden;
+}

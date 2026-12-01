@@ -1,0 +1,56 @@
+.overlay {
+  position: absolute;
+  z-index: 30;
+  pointer-events: none;
+  border: 2px solid var(--primaryVar1, #6366f1);
+  border-radius: 0.375rem;
+  background: color-mix(in srgb, var(--primaryVar1, #6366f1) 20%, transparent);
+  transition: all 100ms ease-out;
+}
+
+.top {
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 50%;
+}
+
+.bottom {
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 50%;
+}
+
+.left {
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 50%;
+}
+
+.right {
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 50%;
+}
+
+.full {
+  inset: 0;
+}
+
+.label {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  border-radius: 0.25rem;
+  background: var(--primaryVar1, #6366f1);
+  padding: 0.125rem 0.5rem;
+  color: #fff;
+  box-shadow: 0 4px 6px -1px rgb(0 0 0 / 10%), 0 2px 4px -2px rgb(0 0 0 / 10%);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}

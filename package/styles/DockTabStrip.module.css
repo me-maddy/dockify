@@ -1,0 +1,141 @@
+.tabStrip {
+  display: flex;
+  min-width: 0;
+  height: 100%;
+  align-items: center;
+  border-bottom: 1px solid #e2e8f0;
+  background: #f1f5f9;
+  transition: opacity 100ms ease;
+}
+
+.dragging {
+  opacity: 0.4;
+}
+
+.dragHandleWrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: 0.25rem;
+}
+
+.dragHandle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: #94a3b8;
+  cursor: grab;
+}
+
+.dragHandle:active {
+  cursor: grabbing;
+}
+
+.gripIcon {
+  width: 1rem;
+  height: 1rem;
+  fill: currentColor;
+}
+
+.tabsScroller {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.tabsScroller::-webkit-scrollbar {
+  display: none;
+}
+
+.tab {
+  position: relative;
+  display: flex;
+  height: 100%;
+  flex: 0 0 auto;
+  align-items: center;
+  border-bottom: 2px solid transparent;
+  padding: 0.25rem 0.625rem;
+  color: #64748b;
+  font-size: 0.75rem;
+  cursor: default;
+}
+
+.selectedTab {
+  border-bottom-color: var(--primaryVar1, #6366f1);
+  background: #fff;
+  color: var(--primaryVar1, #6366f1);
+  font-weight: 600;
+}
+
+.dropBefore::before,
+.dropAfter::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--primaryVar1, #6366f1);
+  content: "";
+}
+
+.dropBefore::before {
+  left: 0;
+}
+
+.dropAfter::after {
+  right: 0;
+}
+
+.emptyDragSpace {
+  height: 100%;
+  min-width: 24px;
+  flex: 1;
+  align-self: stretch;
+  cursor: grab;
+}
+
+.actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0 0.25rem;
+  color: #94a3b8;
+}
+
+.actionButton {
+  display: inline-flex;
+  width: 1.5rem;
+  height: 1.5rem;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 0.25rem;
+  background: transparent;
+  padding: 0;
+  color: inherit;
+  cursor: pointer;
+}
+
+.actionButton:hover {
+  background: #e2e8f0;
+  color: #334155;
+}
+
+.actionIcon {
+  width: 0.75rem;
+  height: 0.75rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.5;
+}
