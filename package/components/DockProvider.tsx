@@ -55,6 +55,7 @@ export interface DockingContextValue {
   handleOnCloseContainer: (containerId: string) => void;
   handleOnClosePanel: (props: ClosePanelHandlerProps) => void;
   handleOnSelectPanel: (props: SelectedPanelHandlerProps) => void;
+  handleOnChangeModel: (newModel: Model) => void;
 }
 
 export const DockingContext = createContext<DockingContextValue | null>(null);
@@ -135,6 +136,11 @@ export function DockProvider({
     [model, onModelChange, setModel, selectPanelInModel],
   );
 
+  const handleOnChangeModel = useCallback((newModel: Model) => {
+    setModel(newModel);
+    onModelChange(newModel);
+  }, [setModel, onModelChange])
+
   const value = useMemo(
     () => ({
       model,
@@ -155,6 +161,7 @@ export function DockProvider({
       handleOnCloseContainer,
       handleOnClosePanel,
       handleOnSelectPanel,
+      handleOnChangeModel
     }),
     [
       model,
@@ -175,6 +182,7 @@ export function DockProvider({
       handleOnCloseContainer,
       handleOnClosePanel,
       handleOnSelectPanel,
+      handleOnChangeModel
     ],
   );
 

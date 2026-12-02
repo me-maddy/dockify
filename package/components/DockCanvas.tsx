@@ -24,7 +24,7 @@ import DockCanvasView from "./DockCanvasView";
 import DragPreview from "./DragPreview";
 import { ActiveDragEntityType, ActiveDropTargetEntityType } from "../enums/dragEntityType";
 import { ActiveDragEntity, ActiveDropTargetEntity } from "../types/docking";
-import { dockContainerInLayout } from "../utils/modelManager";
+import { dockContainerInModel, dockPanelInModel } from "../utils/modelManager";
 
 export interface DockCanvasProps {
   className?: string;
@@ -40,7 +40,7 @@ const DockCanvas: React.FC<DockCanvasProps> = ({ className }) => {
     maximizedContainerId,
     activeDropTargetEntity,
     setActiveDropTargetEntity,
-    setActiveDragEntity,
+    setActiveDragEntity, handleOnChangeModel
   } = useDocking();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
@@ -108,39 +108,20 @@ const DockCanvas: React.FC<DockCanvasProps> = ({ className }) => {
     (event: DragEndEvent) => {
       const data = event.active.data.current as ActiveDragEntity;
 
-      if(activeDropTargetEntity){
-        if(data.type === ActiveDragEntityType.CONTAINER && data.containerId && data.columnId){
-            
-        }
-      }
-
       if (activeDropTargetEntity) {
-        // if (data?.type === "container" && data.containerId && data.columnId) {
-        //   const next = dockContainerInLayout(
-        //     model,
-            
-        //     data.containerId,
-        //     activeDropTarget.containerId || "canvas-end",
-        //     activeDropTarget.zone,
-        //   );
-        //   notifyChange(next);
-        // } else if (data?.panel || event.active.id) {
-        //   const panelId = (data?.panel?.id || event.active.id) as string;
-        //   const next = dockPanelInLayout(
-        //     currentLayout,
-        //     panelId,
-        //     activeDropTarget.containerId || "canvas-end",
-        //     activeDropTarget.zone,
-        //     activeDropTarget.targetIndex,
-        //   );
-        //   notifyChange(next);
-        // }
+        if (data.type === ActiveDragEntityType.CONTAINER && data.containerId && data.columnId && activeDropTargetEntity.containerId) {
+          const next = dockContainerInModel(model, data.columnId, data.containerId, activeDropTargetEntity.type, activeDropTargetEntity.containerId, activeDropTargetEntity.zone);
+          handleOnChangeModel(next);
+        } else if (data.type === ActiveDragEntityType.PANEL && data.panel && data.panel.id && data.columnId && data.containerId && activeDropTargetEntity.containerId && activeDropTargetEntity.type && activeDropTargetEntity.zone) {
+          const next = dockPanelInModel(model, data.columnId, data.containerId, data.panel.id, activeDropTargetEntity.type, activeDropTargetEntity.containerId, activeDropTargetEntity.zone, activeDropTargetEntity.index);
+          handleOnChangeModel(next);
+        }
       }
 
       setActiveDragEntity(null);
       setActiveDropTargetEntity(null);
     },
-    [activeDropTargetEntity, model],
+    [activeDropTargetEntity, model, handleOnChangeModel, setActiveDragEntity, setActiveDropTargetEntity],
   );
 
   const isMaximizedMode = useMemo(
@@ -166,6 +147,10 @@ const DockCanvas: React.FC<DockCanvasProps> = ({ className }) => {
         acceleration: 10,
       }}
       onDragStart={handleDragStart}
+      onDragMove={handleDragMove}
+      onDragOver={handleDragOver}
+      onDragCancel={handleDragCancel}
+      onDragEnd={handleDragEnd}
     >
       <div
         className={`${styles.canvas} dockify-canvas ${className ?? ""}`}

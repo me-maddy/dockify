@@ -1,6 +1,6 @@
 import { DockZone } from "../enums/dock";
 import { ActiveDropTargetEntityType } from "../enums/dragEntityType";
-import { Model, ModelNodeColumn, ModelNodeContainer } from "../types/model";
+import { Model, ModelNodeColumn, ModelNodeContainer, ModelNodePanel } from "../types/model";
 import { getColumnActualWidth, getColumnMinWidth } from "./geometry";
 
 function generateUuid(): string {
@@ -24,7 +24,6 @@ export function cloneModel(model: Model): Model {
  */
 export function findContainer(
   model: Model,
-  columnId: string,
   containerId: string,
 ): {
   container: ModelNodeContainer;
@@ -36,22 +35,179 @@ export function findContainer(
 
   for (let cIdx = 0; cIdx < model.columns.length; cIdx++) {
     const col = model.columns[cIdx];
-    if (col.id === columnId) {
-      if (!col.containers) return null;
-      for (let ctIdx = 0; ctIdx < col.containers.length; ctIdx++) {
-        const container = col.containers[ctIdx];
-        if (container.id === containerId) {
+    if (!col.containers) return null;
+    for (let ctIdx = 0; ctIdx < col.containers.length; ctIdx++) {
+      const container = col.containers[ctIdx];
+      if (container.id === containerId) {
+        return {
+          container,
+          column: col,
+          columnIndex: cIdx,
+          containerIndex: ctIdx,
+        };
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Finds a panel by ID anywhere in the layout tree.
+ */
+export function findPanel(
+  model: Model,
+  panelId: string,
+): { panel: ModelNodePanel; container: ModelNodeContainer; column: ModelNodeColumn; columnIndex: number; containerIndex: number; panelIndex: number } | null {
+  if (!model?.columns) return null;
+
+  for (let cIdx = 0; cIdx < model.columns.length; cIdx++) {
+    const col = model.columns[cIdx];
+    if (!col.containers) continue;
+
+    for (let ctIdx = 0; ctIdx < col.containers.length; ctIdx++) {
+      const container = col.containers[ctIdx];
+      if (!container.panels) continue;
+
+      for (let pIdx = 0; pIdx < container.panels.length; pIdx++) {
+        const panel = container.panels[pIdx];
+        if (panel.id === panelId) {
           return {
+            panel,
             container,
             column: col,
             columnIndex: cIdx,
             containerIndex: ctIdx,
+            panelIndex: pIdx,
           };
         }
       }
     }
   }
+
   return null;
+}
+
+/**
+ * Adds a new panel to the layout according to the specified target and dock zone.
+ */
+export function addPanelToModel(
+  model: Model,
+  panel: ModelNodePanel,
+  target?: { columnId?: string; containerId?: string; zone?: DockZone },
+): Model {
+  const next = cloneModel(model);
+  const prefWidth = panel.width;
+
+  // Case 1: Empty layout or no target specified -> append new column
+  if (!next.columns || next.columns.length === 0 || !target || (!target.columnId && !target.containerId)) {
+    const newCol: ModelNodeColumn = {
+      id: generateUuid(),
+      width: panel.width || prefWidth,
+      minWidth: panel.minWidth || 280,
+      containers: [
+        {
+          id: generateUuid(),
+          activePanelId: panel.id,
+          panels: [panel],
+          width: panel.width,
+          minWidth: panel.minWidth,
+          maxWidth: panel.maxWidth,
+          heightPercentage: panel.heightPercentage,
+          minHeightPercentage: panel.minHeightPercentage
+        },
+      ],
+    };
+    next.columns = [...(next.columns || []), newCol];
+    return next;
+  }
+
+  const zone = target.zone || DockZone.Right;
+  const targetColIdx = next.columns.findIndex((c) => c.id === target.columnId);
+
+  // Case 2: Docking to the left or right of a column -> insert new column
+  if (zone === DockZone.Left || zone === DockZone.Right) {
+    const newCol: ModelNodeColumn = {
+      id: generateUuid(),
+      width: panel.width || prefWidth,
+      minWidth: panel.minWidth,
+      containers: [
+        {
+          id: generateUuid(),
+          activePanelId: panel.id,
+          panels: [panel],
+          width: panel.width,
+          minWidth: panel.minWidth,
+          maxWidth: panel.maxWidth,
+          heightPercentage: panel.heightPercentage,
+          minHeightPercentage: panel.minHeightPercentage,
+        },
+      ],
+    };
+
+    const insertIdx = targetColIdx === -1
+      ? next.columns.length
+      : zone === DockZone.Left ? targetColIdx : targetColIdx + 1;
+
+    next.columns.splice(insertIdx, 0, newCol);
+    return next;
+  }
+
+  // Case 3: Docking inside an existing column (center = tab, top/bottom = vertical split)
+  if (targetColIdx !== -1) {
+    const col = next.columns[targetColIdx];
+    let targetContainer = col.containers.find((ct) => ct.id === target.containerId) || col.containers[0];
+
+    if (zone === DockZone.Center && targetContainer) {
+      // Add as a tab
+      targetContainer.panels.push(panel);
+      targetContainer.activePanelId = panel.id;
+      return next;
+    }
+
+    if ((zone === DockZone.Top || zone === DockZone.Bottom) && targetContainer) {
+      // Split column vertically
+      const newContainer: ModelNodeContainer = {
+        id: generateUuid(),
+        activePanelId: panel.id,
+        panels: [panel],
+        heightPercentage: 50,
+        width: targetContainer.width,
+        maxWidth: targetContainer.maxWidth,
+        minWidth: targetContainer.minWidth,
+        minHeightPercentage: panel.minHeightPercentage
+      };
+      targetContainer.heightPercentage = 50;
+
+      const ctIdx = col.containers.indexOf(targetContainer);
+      if (zone === DockZone.Top) {
+        col.containers.splice(ctIdx, 0, newContainer);
+      } else {
+        col.containers.splice(ctIdx + 1, 0, newContainer);
+      }
+      return next;
+    }
+  }
+
+  // Fallback: append as new column
+  const fallbackCol: ModelNodeColumn = {
+    id: generateUuid(),
+    width: prefWidth,
+    minWidth: panel.minWidth,
+    containers: [
+      {
+        id: generateUuid(),
+        activePanelId: panel.id,
+        panels: [panel],
+        heightPercentage: panel.heightPercentage,
+        width: panel.width,
+        maxWidth: panel.maxWidth,
+        minWidth: panel.minWidth,
+        minHeightPercentage: panel.minHeightPercentage
+      },
+    ],
+  };
+  next.columns.push(fallbackCol);
+  return next;
 }
 
 /**
@@ -163,19 +319,18 @@ export function selectPanelInModel(
 /**
  * dock an entire container into a target container or canvas end
  */
-export function dockContainerInLayout(
+export function dockContainerInModel(
   model: Model,
   sourceColumnId: string,
   sourceContainerId: string,
   targetType: ActiveDropTargetEntityType,
-  targetColumnId: string,
   targetContainerId: string,
-  zone: DockZone,
+  zone?: DockZone,
 ): Model {
   // Cannot drop on itself
   if (sourceContainerId === targetContainerId) return model;
 
-  const sourceFound = findContainer(model, sourceColumnId, sourceContainerId);
+  const sourceFound = findContainer(model, sourceContainerId);
   if (!sourceFound) return model;
 
   const sourceContainer = sourceFound.container;
@@ -202,7 +357,7 @@ export function dockContainerInLayout(
   // Case B: Same column vertical reordering (Top / Bottom)
   if (
     (zone === DockZone.Top || zone === DockZone.Bottom) &&
-    sourceColumnId === targetColumnId
+    sourceCol.containers.some(ct => ct.id === targetContainerId)
   ) {
     const next = cloneModel(model);
     const col = next.columns.find((c) => c.id === sourceColumnId);
@@ -236,7 +391,6 @@ export function dockContainerInLayout(
   // Step 2: Locate target container in updated layout
   const targetFound = findContainer(
     withoutSource,
-    targetColumnId,
     targetContainerId,
   );
   if (!targetFound) {
@@ -272,11 +426,200 @@ export function dockContainerInLayout(
     return withoutSource;
   }
 
-  if(zone === DockZone.Top || zone === DockZone.Bottom){
+  if (zone === DockZone.Top || zone === DockZone.Bottom) {
     // Vertical split inside target column
 
-    const insertedContainer: ModelNodeContainer = {...sourceContainer}
+    const insertedContainer: ModelNodeContainer = { ...sourceContainer }
+    const ctIdx = targetCol.containers.indexOf(targetContainer);
+    if (zone === DockZone.Top) {
+      targetCol.containers.splice(ctIdx, 0, insertedContainer);
+    } else {
+      targetCol.containers.splice(ctIdx + 1, 0, insertedContainer);
+    }
+    return withoutSource;
   }
 
-  return model;
+  if (zone === DockZone.Left || zone === DockZone.Right) {
+    // Column insertion
+    const newCol: ModelNodeColumn = {
+      id: generateUuid(),
+      width: sourceCol.width,
+      minWidth: sourceCol.minWidth,
+      containers: [
+        {
+          ...sourceContainer,
+        },
+      ],
+    };
+
+    const insertIdx = zone === DockZone.Left ? targetColIdx : targetColIdx + 1;
+    withoutSource.columns.splice(insertIdx, 0, newCol);
+    return withoutSource;
+  }
+
+  return withoutSource;
+}
+
+/**
+ * Moves a panel from its source container and docks it into a target container with a specific DockZone.
+ * Supports intra-container tab reordering, cross-container tab moving, vertical splitting,
+ * column insertion, and canvas-end column appending.
+ */
+export function dockPanelInModel(
+  model: Model,
+  sourceColumnId: string,
+  sourceContainerId: string,
+  sourcePanelId: string,
+  targetType: ActiveDropTargetEntityType,
+  targetContainerId: string,
+  zone: DockZone,
+  targetIndex?: number,
+): Model {
+  const found = findPanel(model, sourcePanelId);
+  if (!found) return model;
+
+  const panel = found.panel;
+
+  // Case A: Dropped at canvas end -> extract from source and append as new column at the end
+  if (targetType === ActiveDropTargetEntityType.CANVAS_END) {
+    const withoutPanel = removePanelFromModel(model, found.column.id, found.container.id, panel.id);
+    const newCol: ModelNodeColumn = {
+      id: generateUuid(),
+      width: panel.width,
+      minWidth: panel.minWidth,
+      containers: [
+        {
+          id: generateUuid(),
+          activePanelId: panel.id,
+          panels: [panel],
+          width: panel.width,
+          minWidth: panel.minWidth,
+          maxWidth: panel.maxWidth,
+          heightPercentage: panel.heightPercentage,
+          minHeightPercentage: panel.minHeightPercentage,
+        },
+      ],
+    };
+    withoutPanel.columns.push(newCol);
+    return withoutPanel;
+  }
+
+  // Case B: Intra-container Tab Reordering (same container, center dock)
+  if (found.container.id === targetContainerId && zone === DockZone.Center) {
+    const next = cloneModel(model);
+    const ctFound = findPanel(next, sourcePanelId);
+    if (!ctFound) return model;
+
+    const currentPanels = ctFound.container.panels;
+    const curIdx = currentPanels.findIndex((p) => p.id === sourcePanelId);
+    if (curIdx === -1) return model;
+
+    if (targetType === ActiveDropTargetEntityType.TABSET) {
+      const [movedPanel] = currentPanels.splice(curIdx, 1);
+      currentPanels.push(movedPanel);
+      ctFound.container.activePanelId = sourcePanelId;
+      return next;
+    }
+
+    // If no targetIndex or same index, just select it
+    if (typeof targetIndex !== "number" || targetIndex === curIdx) {
+      ctFound.container.activePanelId = sourcePanelId;
+      return next;
+    }
+
+    const [movedPanel] = currentPanels.splice(curIdx, 1);
+    const adjustedTargetIndex = curIdx < targetIndex ? targetIndex - 1 : targetIndex;
+    const boundedIndex = Math.max(0, Math.min(currentPanels.length, adjustedTargetIndex));
+    currentPanels.splice(boundedIndex, 0, movedPanel);
+    ctFound.container.activePanelId = sourcePanelId;
+    return next;
+  }
+
+  // Case C: Cross-container movement or splitting
+  // Step 1: Remove panel from source
+  const withoutPanel = removePanelFromModel(model, found.column.id, found.container.id, panel.id);
+
+  // Step 2: Locate target container in updated layout
+  let targetCol: ModelNodeColumn | null = null;
+  let targetContainer: ModelNodeContainer | null = null;
+  let targetColIdx = -1;
+
+  for (let cIdx = 0; cIdx < withoutPanel.columns.length; cIdx++) {
+    const col = withoutPanel.columns[cIdx];
+    const ct = col.containers.find((c) => c.id === targetContainerId);
+    if (ct) {
+      targetCol = col;
+      targetContainer = ct;
+      targetColIdx = cIdx;
+      break;
+    }
+  }
+
+  // If target not found (e.g. was cleaned up), append to right
+  if (!targetCol || !targetContainer || targetColIdx === -1) {
+    return addPanelToModel(withoutPanel, panel);
+  }
+
+  // Step 3: Apply docking
+  if (zone === DockZone.Center) {
+    // Tab grouping into destination container
+    if (typeof targetIndex === "number" && targetIndex >= 0) {
+      const boundedIndex = Math.max(0, Math.min(targetContainer.panels.length, targetIndex));
+      targetContainer.panels.splice(boundedIndex, 0, panel);
+    } else {
+      targetContainer.panels.push(panel);
+    }
+    targetContainer.activePanelId = panel.id;
+    return withoutPanel;
+  }
+
+  if (zone === DockZone.Top || zone === DockZone.Bottom) {
+    // Vertical split inside column
+    const newCt: ModelNodeContainer = {
+      id: generateUuid(),
+      activePanelId: panel.id,
+      panels: [panel],
+      heightPercentage: 50,
+      width: targetContainer.width,
+      maxWidth: targetContainer.maxWidth,
+      minWidth: targetContainer.minWidth,
+      minHeightPercentage: panel.minHeightPercentage,
+    };
+    targetContainer.heightPercentage = 50;
+
+    const ctIdx = targetCol.containers.indexOf(targetContainer);
+    if (zone === DockZone.Top) {
+      targetCol.containers.splice(ctIdx, 0, newCt);
+    } else {
+      targetCol.containers.splice(ctIdx + 1, 0, newCt);
+    }
+    return withoutPanel;
+  }
+
+  if (zone === DockZone.Left || zone === DockZone.Right) {
+    // Column insertion
+    const newCol: ModelNodeColumn = {
+      id: generateUuid(),
+      width: panel.width,
+      minWidth: panel.minWidth,
+      containers: [
+        {
+          id: generateUuid(),
+          activePanelId: panel.id,
+          panels: [panel],
+          heightPercentage: panel.heightPercentage,
+          width: panel.width,
+          maxWidth: panel.maxWidth,
+          minWidth: panel.minWidth,
+          minHeightPercentage: panel.minHeightPercentage,
+        },
+      ],
+    };
+
+    const insertIdx = zone === DockZone.Left ? targetColIdx : targetColIdx + 1;
+    withoutPanel.columns.splice(insertIdx, 0, newCol);
+    return withoutPanel;
+  }
+
+  return withoutPanel;
 }
