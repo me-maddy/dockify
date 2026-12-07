@@ -69,11 +69,10 @@ const starterModel: Model = {
           panels: [
             {
               id: "panel-details",
-              title: "Details (240–680 × 160–460)",
+              title: "Details (min 240×160)",
               component: "details",
               width: 520,
               minWidth: 240,
-              maxWidth: 680,
               minHeight: 160,
               maxHeight: 460,
               closable: true,
@@ -174,6 +173,7 @@ function DemoPanel({ kind }: { kind: string }) {
 export default function Home() {
   const [model, setModel] = useState<Model>(starterModel);
   const [theme, setTheme] = useState<DockingTheme>(DockingTheme.LIGHT);
+  const [enableAutoScroll, setEnableAutoScroll] = useState(true);
 
   const factory = useCallback(
     (component: string) => <DemoPanel kind={component} />,
@@ -192,6 +192,13 @@ export default function Home() {
           </span>
         </div>
         <div className="demo-actions">
+          <button
+            type="button"
+            className="demo-btn"
+            onClick={() => setEnableAutoScroll((prev) => !prev)}
+          >
+            Resize Scroll: {enableAutoScroll ? "On" : "Off"}
+          </button>
           <button
             type="button"
             className="demo-btn"
@@ -235,6 +242,9 @@ export default function Home() {
               cornerHitSize: 10,
               showResizeDimensions: true,
               liveResize: true,
+              enableAutoScroll,
+              autoScrollEdgeThreshold: 40,
+              autoScrollSpeed: 14,
             },
           }}
         >

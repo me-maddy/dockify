@@ -4,6 +4,7 @@ import React, {
   createContext,
   useCallback,
   useMemo,
+  useRef,
   useState,
   type PropsWithChildren,
 } from "react";
@@ -68,6 +69,8 @@ export interface DockingContextValue {
   setActiveResizeState: React.Dispatch<
     React.SetStateAction<ActiveResizeState | null>
   >;
+  scrollContainerRef: React.RefObject<HTMLDivElement | null>;
+  pendingScrollLeftRef: React.MutableRefObject<number | null>;
   availableWidgets?: DockWidgetTemplate[];
   onAddWidget?: (context: EmptyContainerContext) => void;
   renderEmptyContainer?: (context: EmptyContainerContext) => React.ReactNode;
@@ -100,6 +103,8 @@ export function DockProvider({
     useState<ActiveDropTargetEntity | null>(null);
   const [activeResizeState, setActiveResizeState] =
     useState<ActiveResizeState | null>(null);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const pendingScrollLeftRef = useRef<number | null>(null);
   const [maximizedContainerId, setMaximizedContainerId] = useState<
     string | null
   >(null);
@@ -214,6 +219,8 @@ export function DockProvider({
       setActiveDropTargetEntity,
       activeResizeState,
       setActiveResizeState,
+      scrollContainerRef,
+      pendingScrollLeftRef,
       availableWidgets,
       onAddWidget,
       renderEmptyContainer,

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef } from "react";
+import React, { useEffect, useLayoutEffect, useMemo } from "react";
 import { DndContext } from "@dnd-kit/core";
 import { useDocking, useDockDragHandlers } from "../hooks";
 import styles from "../styles/DockCanvas.module.css";
@@ -27,6 +27,8 @@ export const DockCanvas: React.FC<DockCanvasProps> = ({ className }) => {
     maximizedContainerId,
     activeDropTargetEntity,
     activeResizeState,
+    scrollContainerRef,
+    pendingScrollLeftRef,
   } = useDocking();
 
   const {
@@ -40,7 +42,15 @@ export const DockCanvas: React.FC<DockCanvasProps> = ({ className }) => {
     handleDragEnd,
   } = useDockDragHandlers();
 
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (
+      pendingScrollLeftRef.current !== null &&
+      scrollContainerRef.current
+    ) {
+      scrollContainerRef.current.scrollLeft = pendingScrollLeftRef.current;
+      pendingScrollLeftRef.current = null;
+    }
+  }, [model, pendingScrollLeftRef, scrollContainerRef]);
 
   useEffect(() => {
     if (!activeDragEntity) return;

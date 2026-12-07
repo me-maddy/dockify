@@ -22,6 +22,8 @@ export const DEFAULT_DRAG_PREVIEW_HEIGHT = 340;
 
 export const DEFAULT_RESIZE_EDGE_HIT_SIZE = 5;
 export const DEFAULT_RESIZE_CORNER_HIT_SIZE = 10;
+export const DEFAULT_RESIZE_AUTO_SCROLL_THRESHOLD = 40;
+export const DEFAULT_RESIZE_AUTO_SCROLL_SPEED = 14;
 
 export const DEFAULT_DOCK_LABELS = {
   dropTop: "Split Above (Top)",
@@ -79,6 +81,9 @@ export const DEFAULT_DOCK_CONFIG: DockConfig = {
     cornerHitSize: DEFAULT_RESIZE_CORNER_HIT_SIZE,
     showResizeDimensions: true,
     liveResize: true,
+    enableAutoScroll: true,
+    autoScrollEdgeThreshold: DEFAULT_RESIZE_AUTO_SCROLL_THRESHOLD,
+    autoScrollSpeed: DEFAULT_RESIZE_AUTO_SCROLL_SPEED,
   },
   behavior: {
     keepEmptyContainerOnDragOut: true,

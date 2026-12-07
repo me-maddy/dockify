@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useDocking } from "./useDocking";
-import { ResizeEdge } from "../types/resize";
+import { ActiveResizeState, ResizeEdge } from "../types/resize";
 import {
   applyContainerBorderResize,
+  clamp,
   getContainerResizeCapability,
   getEdgeCursor,
   ResizeSnapshotDimensions,
@@ -13,7 +14,7 @@ import { cloneModel } from "../utils/modelManager";
 
 function captureAncestorDimensions(
   containerEl: HTMLElement,
-): ResizeSnapshotDimensions {
+): ResizeSnapshotDimensions & { containerRight: number } {
   const containerRect = containerEl.getBoundingClientRect();
   const groupHeights: Record<string, number> = {};
   const groupWidths: Record<string, number> = {};
@@ -34,6 +35,7 @@ function captureAncestorDimensions(
     groupWidths,
     containerWidth: containerRect.width,
     containerHeight: containerRect.height,
+    containerRight: containerRect.right,
   };
 }
 
@@ -47,16 +49,22 @@ export function useContainerResize(
     activeResizeState,
     setActiveResizeState,
     handleOnChangeModel,
+    scrollContainerRef,
+    pendingScrollLeftRef,
   } = useDocking();
 
   const [hoveredEdge, setHoveredEdge] = useState<ResizeEdge | null>(null);
   const rafRef = useRef<number | null>(null);
+  const autoScrollRafRef = useRef<number | null>(null);
   const cleanupRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     return () => {
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
+      }
+      if (autoScrollRafRef.current !== null) {
+        cancelAnimationFrame(autoScrollRafRef.current);
       }
       cleanupRef.current?.();
     };
@@ -107,9 +115,20 @@ export function useContainerResize(
       const snapshot = captureAncestorDimensions(containerEl);
       const cursor = getEdgeCursor(edge, capability);
 
-      let latestModel = startModel;
+      const scrollEl = scrollContainerRef.current;
+      const startScrollLeft = scrollEl ? scrollEl.scrollLeft : 0;
+      const startScrollRect = scrollEl ? scrollEl.getBoundingClientRect() : null;
 
-      setActiveResizeState({
+      const hasHorizontal =
+        (edge.includes("left") && capability.left.canResize) ||
+        (edge.includes("right") && capability.right.canResize);
+      const isExpandingColumnRight =
+        edge.includes("right") && capability.right.mode === "column-edge";
+
+      let latestClientX = startX;
+      let latestClientY = startY;
+      let latestModel = startModel;
+      let lastResizeState: ActiveResizeState = {
         containerId,
         edge,
         cursor,
@@ -119,11 +138,56 @@ export function useContainerResize(
         isAtMaxWidth: false,
         isAtMinHeight: false,
         isAtMaxHeight: false,
-      });
+      };
 
-      const applyDelta = (clientX: number, clientY: number, commit: boolean) => {
-        const deltaX = clientX - startX;
-        const deltaY = clientY - startY;
+      setActiveResizeState(lastResizeState);
+
+      const computeDeltas = (
+        rawClientX: number,
+        rawClientY: number,
+        scrollOffset: number,
+      ): { deltaX: number; deltaY: number } => {
+        if (!config.resize.enableAutoScroll && startScrollRect) {
+          let boundedX = clamp(
+            rawClientX,
+            startScrollRect.left,
+            startScrollRect.right,
+          );
+          if (isExpandingColumnRight) {
+            const maxRightDelta = Math.max(
+              0,
+              startScrollRect.right - snapshot.containerRight,
+            );
+            boundedX = Math.min(boundedX, startX + maxRightDelta);
+          }
+          const boundedY = clamp(
+            rawClientY,
+            startScrollRect.top,
+            startScrollRect.bottom,
+          );
+          return {
+            deltaX: boundedX - startX,
+            deltaY: boundedY - startY,
+          };
+        }
+
+        return {
+          deltaX: rawClientX - startX + scrollOffset,
+          deltaY: rawClientY - startY,
+        };
+      };
+
+      const applyResize = (
+        rawClientX: number,
+        rawClientY: number,
+        scrollOffset: number,
+        commit: boolean,
+      ) => {
+        const { deltaX, deltaY } = computeDeltas(
+          rawClientX,
+          rawClientY,
+          scrollOffset,
+        );
 
         const result = applyContainerBorderResize(
           startModel,
@@ -136,6 +200,7 @@ export function useContainerResize(
         );
 
         latestModel = result.model;
+        lastResizeState = result.activeState;
 
         if (config.resize.liveResize || commit) {
           handleOnChangeModel(result.model);
@@ -146,12 +211,94 @@ export function useContainerResize(
         }
       };
 
+      const computeAutoScrollStep = (): number => {
+        if (!config.resize.enableAutoScroll || !hasHorizontal || !scrollEl) {
+          return 0;
+        }
+
+        const rect = scrollEl.getBoundingClientRect();
+        const threshold = config.resize.autoScrollEdgeThreshold;
+        const maxSpeed = config.resize.autoScrollSpeed;
+
+        const distFromRight = rect.right - latestClientX;
+        if (distFromRight <= threshold) {
+          if (isExpandingColumnRight && lastResizeState.isAtMaxWidth) {
+            return 0;
+          }
+          if (
+            !isExpandingColumnRight &&
+            scrollEl.scrollLeft >= scrollEl.scrollWidth - scrollEl.clientWidth - 1
+          ) {
+            return 0;
+          }
+          const intensity = clamp(
+            (threshold - distFromRight) / Math.max(1, threshold),
+            0.15,
+            1.5,
+          );
+          return Math.max(1, Math.round(maxSpeed * intensity));
+        }
+
+        const distFromLeft = latestClientX - rect.left;
+        if (distFromLeft <= threshold && scrollEl.scrollLeft > 0) {
+          if (isExpandingColumnRight && lastResizeState.isAtMinWidth) {
+            return 0;
+          }
+          const intensity = clamp(
+            (threshold - distFromLeft) / Math.max(1, threshold),
+            0.15,
+            1.5,
+          );
+          return -Math.max(1, Math.round(maxSpeed * intensity));
+        }
+
+        return 0;
+      };
+
+      const tickAutoScroll = () => {
+        if (!scrollEl) {
+          autoScrollRafRef.current = null;
+          return;
+        }
+
+        const step = computeAutoScrollStep();
+        if (step === 0) {
+          autoScrollRafRef.current = null;
+          return;
+        }
+
+        const targetScrollLeft = Math.max(0, scrollEl.scrollLeft + step);
+        const nextScrollOffset = targetScrollLeft - startScrollLeft;
+
+        pendingScrollLeftRef.current = targetScrollLeft;
+        applyResize(latestClientX, latestClientY, nextScrollOffset, false);
+
+        if (!config.resize.liveResize) {
+          scrollEl.scrollLeft = targetScrollLeft;
+        }
+
+        autoScrollRafRef.current = requestAnimationFrame(tickAutoScroll);
+      };
+
+      const ensureAutoScrollLoop = () => {
+        if (autoScrollRafRef.current === null && computeAutoScrollStep() !== 0) {
+          autoScrollRafRef.current = requestAnimationFrame(tickAutoScroll);
+        }
+      };
+
       const handlePointerMove = (moveEvt: PointerEvent) => {
+        latestClientX = moveEvt.clientX;
+        latestClientY = moveEvt.clientY;
+
         if (rafRef.current !== null) {
           cancelAnimationFrame(rafRef.current);
         }
         rafRef.current = requestAnimationFrame(() => {
-          applyDelta(moveEvt.clientX, moveEvt.clientY, false);
+          const currentScrollOffset = scrollEl
+            ? scrollEl.scrollLeft - startScrollLeft
+            : 0;
+          applyResize(latestClientX, latestClientY, currentScrollOffset, false);
+          ensureAutoScrollLoop();
         });
       };
 
@@ -160,7 +307,17 @@ export function useContainerResize(
           cancelAnimationFrame(rafRef.current);
           rafRef.current = null;
         }
-        applyDelta(upEvt.clientX, upEvt.clientY, true);
+        if (autoScrollRafRef.current !== null) {
+          cancelAnimationFrame(autoScrollRafRef.current);
+          autoScrollRafRef.current = null;
+        }
+
+        const finalScrollOffset = scrollEl
+          ? scrollEl.scrollLeft - startScrollLeft
+          : 0;
+        pendingScrollLeftRef.current = null;
+
+        applyResize(upEvt.clientX, upEvt.clientY, finalScrollOffset, true);
         if (!config.resize.liveResize) {
           handleOnChangeModel(latestModel);
         }
@@ -189,6 +346,8 @@ export function useContainerResize(
       handleOnChangeModel,
       isEdgeActive,
       model,
+      pendingScrollLeftRef,
+      scrollContainerRef,
       setActiveResizeState,
     ],
   );

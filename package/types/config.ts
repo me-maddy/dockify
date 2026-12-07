@@ -33,6 +33,9 @@ export interface DockResizeOptions {
   cornerHitSize: number;
   showResizeDimensions: boolean;
   liveResize: boolean;
+  enableAutoScroll: boolean;
+  autoScrollEdgeThreshold: number;
+  autoScrollSpeed: number;
 }
 
 export interface DockBehaviorOptions {
