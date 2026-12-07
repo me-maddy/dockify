@@ -127,7 +127,7 @@ export function useContainerResize(
 
       let latestClientX = startX;
       let latestClientY = startY;
-      let latestModel = startModel;
+      let virtualScrollOffset = 0;
       let lastResizeState: ActiveResizeState = {
         containerId,
         edge,
@@ -138,6 +138,7 @@ export function useContainerResize(
         isAtMaxWidth: false,
         isAtMinHeight: false,
         isAtMaxHeight: false,
+        isLimitReached: false,
       };
 
       setActiveResizeState(lastResizeState);
@@ -199,7 +200,6 @@ export function useContainerResize(
           config,
         );
 
-        latestModel = result.model;
         lastResizeState = result.activeState;
 
         if (config.resize.liveResize || commit) {
@@ -209,6 +209,8 @@ export function useContainerResize(
         if (!commit) {
           setActiveResizeState(result.activeState);
         }
+
+        return result.activeState;
       };
 
       const computeAutoScrollStep = (): number => {
@@ -240,7 +242,10 @@ export function useContainerResize(
         }
 
         const distFromLeft = latestClientX - rect.left;
-        if (distFromLeft <= threshold && scrollEl.scrollLeft > 0) {
+        if (
+          distFromLeft <= threshold &&
+          startScrollLeft + virtualScrollOffset > 0
+        ) {
           if (isExpandingColumnRight && lastResizeState.isAtMinWidth) {
             return 0;
           }
@@ -267,14 +272,49 @@ export function useContainerResize(
           return;
         }
 
-        const targetScrollLeft = Math.max(0, scrollEl.scrollLeft + step);
-        const nextScrollOffset = targetScrollLeft - startScrollLeft;
+        let targetScrollLeft: number;
+        if (step > 0) {
+          if (isExpandingColumnRight) {
+            targetScrollLeft = startScrollLeft + virtualScrollOffset + step;
+          } else {
+            const maxScroll = Math.max(
+              0,
+              scrollEl.scrollWidth - scrollEl.clientWidth,
+            );
+            targetScrollLeft = Math.min(
+              maxScroll,
+              startScrollLeft + virtualScrollOffset + step,
+            );
+          }
+        } else {
+          targetScrollLeft = Math.max(
+            0,
+            startScrollLeft + virtualScrollOffset + step,
+          );
+        }
 
+        virtualScrollOffset = targetScrollLeft - startScrollLeft;
         pendingScrollLeftRef.current = targetScrollLeft;
-        applyResize(latestClientX, latestClientY, nextScrollOffset, false);
+
+        const nextState = applyResize(
+          latestClientX,
+          latestClientY,
+          virtualScrollOffset,
+          false,
+        );
+
+        // Keep virtualScrollOffset exact if we hit maxWidth on this frame
+        if (step > 0 && isExpandingColumnRight && nextState.isAtMaxWidth) {
+          const clampedWidthDelta = nextState.width - snapshot.containerWidth;
+          virtualScrollOffset = Math.min(
+            virtualScrollOffset,
+            Math.max(0, clampedWidthDelta - (latestClientX - startX)),
+          );
+          pendingScrollLeftRef.current = startScrollLeft + virtualScrollOffset;
+        }
 
         if (!config.resize.liveResize) {
-          scrollEl.scrollLeft = targetScrollLeft;
+          scrollEl.scrollLeft = startScrollLeft + virtualScrollOffset;
         }
 
         autoScrollRafRef.current = requestAnimationFrame(tickAutoScroll);
@@ -294,10 +334,13 @@ export function useContainerResize(
           cancelAnimationFrame(rafRef.current);
         }
         rafRef.current = requestAnimationFrame(() => {
-          const currentScrollOffset = scrollEl
-            ? scrollEl.scrollLeft - startScrollLeft
-            : 0;
-          applyResize(latestClientX, latestClientY, currentScrollOffset, false);
+          if (autoScrollRafRef.current === null && scrollEl) {
+            const realScrollOffset = scrollEl.scrollLeft - startScrollLeft;
+            if (realScrollOffset !== 0) {
+              virtualScrollOffset = realScrollOffset;
+            }
+          }
+          applyResize(latestClientX, latestClientY, virtualScrollOffset, false);
           ensureAutoScrollLoop();
         });
       };
@@ -312,15 +355,8 @@ export function useContainerResize(
           autoScrollRafRef.current = null;
         }
 
-        const finalScrollOffset = scrollEl
-          ? scrollEl.scrollLeft - startScrollLeft
-          : 0;
         pendingScrollLeftRef.current = null;
-
-        applyResize(upEvt.clientX, upEvt.clientY, finalScrollOffset, true);
-        if (!config.resize.liveResize) {
-          handleOnChangeModel(latestModel);
-        }
+        applyResize(upEvt.clientX, upEvt.clientY, virtualScrollOffset, true);
         setActiveResizeState(null);
         cleanup();
         window.dispatchEvent(new Event("resize"));

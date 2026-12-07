@@ -112,7 +112,7 @@ const DockTabStrip: React.FC<DockTabStripProps> = ({
         </button>
       </div>
 
-      <div className={styles.tabsScroller}>
+      <div className={styles.tabsScroller} role="tablist">
         {panels.length === 0 ? (
           <span className={styles.emptySlotBadge}>Empty Slot</span>
         ) : (
@@ -140,7 +140,11 @@ const DockTabStrip: React.FC<DockTabStripProps> = ({
         {/* Empty space filler for container dragging */}
         <div
           className={styles.emptyDragSpace}
-          title="Drag container"
+          title="Drag container (double-click to maximize)"
+          onDoubleClick={(e) => {
+            e.stopPropagation();
+            toggleMaximizedContainer?.(containerId);
+          }}
           {...containerDragAttributes}
           {...containerDragListeners}
         />

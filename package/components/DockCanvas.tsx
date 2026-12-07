@@ -137,6 +137,14 @@ export const DockCanvas: React.FC<DockCanvasProps> = ({ className }) => {
         <div
           ref={scrollContainerRef}
           className={`${styles.scrollContainer} ${isMaximizedMode ? styles.overflowHidden : ""}`}
+          style={
+            isMaximizedMode
+              ? undefined
+              : {
+                  overflowX: config.overflowX,
+                  overflowY: config.overflowY,
+                }
+          }
         >
           <div
             className={styles.track}

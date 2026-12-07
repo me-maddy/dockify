@@ -26,6 +26,7 @@ function createPanelFromTemplate(
     minWidth: template.minWidth ?? defaultMinWidth,
     minHeight: template.minHeight ?? defaultMinHeight,
     maxWidth: template.maxWidth,
+    maxHeight: template.maxHeight,
     closable: template.closable ?? true,
     data: template.data,
   };

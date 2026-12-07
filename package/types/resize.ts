@@ -33,4 +33,5 @@ export interface ActiveResizeState {
   isAtMaxWidth: boolean;
   isAtMinHeight: boolean;
   isAtMaxHeight: boolean;
+  isLimitReached?: boolean;
 }

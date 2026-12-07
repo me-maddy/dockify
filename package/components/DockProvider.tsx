@@ -13,6 +13,7 @@ import { Model, ModelNodePanel } from "../types/model";
 import { DockingOverflow, DockingTheme } from "../types/style";
 import {
   addPanelToModel,
+  findContainer,
   removeContainerFromModel,
   removePanelFromModel,
   selectPanelInModel,
@@ -112,6 +113,12 @@ export function DockProvider({
   if (initialModel !== prevInitialModel) {
     setPrevInitialModel(initialModel);
     setModel(initialModel);
+    if (
+      maximizedContainerId &&
+      !findContainer(initialModel, maximizedContainerId)
+    ) {
+      setMaximizedContainerId(null);
+    }
   }
 
   const config = useMemo<DockConfig>(() => {
@@ -133,10 +140,16 @@ export function DockProvider({
 
   const handleOnChangeModel = useCallback(
     (newModel: Model) => {
+      if (
+        maximizedContainerId &&
+        !findContainer(newModel, maximizedContainerId)
+      ) {
+        setMaximizedContainerId(null);
+      }
       setModel(newModel);
       onModelChange(newModel);
     },
-    [onModelChange],
+    [maximizedContainerId, onModelChange],
   );
 
   const handleOnCloseContainer = useCallback(

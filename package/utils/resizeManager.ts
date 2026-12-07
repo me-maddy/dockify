@@ -167,6 +167,70 @@ export interface ResizeResult {
   activeState: ActiveResizeState;
 }
 
+interface SiblingResizeResult {
+  newFirstPx: number;
+  newSecondPx: number;
+  wasClamped: boolean;
+}
+
+function resizeSiblingBoundary(
+  group: ModelNode,
+  firstIndex: number,
+  groupPixelSize: number,
+  delta: number,
+  axis: "horizontal" | "vertical",
+  config: DockConfig,
+): SiblingResizeResult {
+  const children = group.children || [];
+  const firstNode = children[firstIndex];
+  const secondNode = children[firstIndex + 1];
+
+  const gutterTotal = Math.max(0, children.length - 1) * config.splitterSize;
+  const usableSize = Math.max(1, groupPixelSize - gutterTotal);
+
+  const firstStartPx = ((firstNode.sizePercentage ?? 50) / 100) * usableSize;
+  const secondStartPx = ((secondNode.sizePercentage ?? 50) / 100) * usableSize;
+
+  const firstMin =
+    axis === "horizontal"
+      ? getNodeMinWidth(firstNode, config)
+      : getNodeMinHeight(firstNode, config);
+  const firstMax =
+    (axis === "horizontal"
+      ? getNodeMaxWidth(firstNode, config)
+      : getNodeMaxHeight(firstNode, config)) ?? Infinity;
+  const secondMin =
+    axis === "horizontal"
+      ? getNodeMinWidth(secondNode, config)
+      : getNodeMinHeight(secondNode, config);
+  const secondMax =
+    (axis === "horizontal"
+      ? getNodeMaxWidth(secondNode, config)
+      : getNodeMaxHeight(secondNode, config)) ?? Infinity;
+
+  const minDelta = Math.max(firstMin - firstStartPx, secondStartPx - secondMax);
+  const maxDelta = Math.min(firstMax - firstStartPx, secondStartPx - secondMin);
+  const safeMin = Math.min(minDelta, maxDelta);
+  const safeMax = Math.max(minDelta, maxDelta);
+
+  const clampedDelta = clamp(delta, safeMin, safeMax);
+  const newFirstPx = firstStartPx + clampedDelta;
+  const newSecondPx = secondStartPx - clampedDelta;
+
+  firstNode.sizePercentage = Number(
+    ((newFirstPx / usableSize) * 100).toFixed(4),
+  );
+  secondNode.sizePercentage = Number(
+    ((newSecondPx / usableSize) * 100).toFixed(4),
+  );
+
+  return {
+    newFirstPx,
+    newSecondPx,
+    wasClamped: Math.abs(clampedDelta - delta) > 0.5,
+  };
+}
+
 /**
  * Computes an updated Model and live ActiveResizeState from a starting snapshot
  * and cumulative pointer delta (deltaX, deltaY), strictly respecting min/max constraints.
@@ -193,6 +257,7 @@ export function applyContainerBorderResize(
     isAtMaxWidth: false,
     isAtMinHeight: false,
     isAtMaxHeight: false,
+    isLimitReached: false,
   };
 
   if (!path) {
@@ -202,18 +267,17 @@ export function applyContainerBorderResize(
   const capability = getContainerResizeCapability(next, containerId);
   const cursor = getEdgeCursor(edge, capability);
 
-  let isAtMinWidth = false;
-  let isAtMaxWidth = false;
-  let isAtMinHeight = false;
-  let isAtMaxHeight = false;
-
+  let horizontalClamped = false;
+  let verticalClamped = false;
   let finalWidth = snapshot.containerWidth;
   let finalHeight = snapshot.containerHeight;
 
-  // 1. Horizontal resize
   const isLeft = edge.includes("left");
   const isRight = edge.includes("right");
+  const isTop = edge.includes("top");
+  const isBottom = edge.includes("bottom");
 
+  // 1. Horizontal resize
   if (isLeft && capability.left.canResize) {
     const rowSplit = findAncestorSplit(
       path.ancestors,
@@ -222,50 +286,21 @@ export function applyContainerBorderResize(
     );
 
     if (rowSplit) {
-      const group = rowSplit.group;
-      const children = group.children || [];
-      const leftNode = children[rowSplit.childIndex - 1];
-      const rightNode = children[rowSplit.childIndex];
-
       const groupWidth =
-        snapshot.groupWidths[group.id] ||
+        snapshot.groupWidths[rowSplit.group.id] ||
         getColumnActualWidth(path.column, config);
-      const gutterTotal = Math.max(0, children.length - 1) * config.splitterSize;
-      const usableWidth = Math.max(1, groupWidth - gutterTotal);
-
-      const leftStartPx = ((leftNode.sizePercentage ?? 50) / 100) * usableWidth;
-      const rightStartPx =
-        ((rightNode.sizePercentage ?? 50) / 100) * usableWidth;
-
-      const leftMin = getNodeMinWidth(leftNode, config);
-      const leftMax = getNodeMaxWidth(leftNode, config) ?? Infinity;
-      const rightMin = getNodeMinWidth(rightNode, config);
-      const rightMax = getNodeMaxWidth(rightNode, config) ?? Infinity;
-
-      const minDelta = Math.max(leftMin - leftStartPx, rightStartPx - rightMax);
-      const maxDelta = Math.min(leftMax - leftStartPx, rightStartPx - rightMin);
-      const safeMin = Math.min(minDelta, maxDelta);
-      const safeMax = Math.max(minDelta, maxDelta);
-
-      const clampedDelta = clamp(deltaX, safeMin, safeMax);
-      const newLeftPx = leftStartPx + clampedDelta;
-      const newRightPx = rightStartPx - clampedDelta;
-
-      leftNode.sizePercentage = Number(
-        ((newLeftPx / usableWidth) * 100).toFixed(4),
+      const res = resizeSiblingBoundary(
+        rowSplit.group,
+        rowSplit.childIndex - 1,
+        groupWidth,
+        deltaX,
+        "horizontal",
+        config,
       );
-      rightNode.sizePercentage = Number(
-        ((newRightPx / usableWidth) * 100).toFixed(4),
-      );
-
       normalizeColumnGeometry(path.column, config);
-
-      finalWidth =
-        rightNode.id === containerId ? newRightPx : snapshot.containerWidth - clampedDelta;
-      isAtMinWidth = clampedDelta >= safeMax - 0.5 && rightStartPx - rightMin <= leftMax - leftStartPx;
-      isAtMaxWidth = clampedDelta <= safeMin + 0.5 && rightStartPx - rightMax >= leftMin - leftStartPx;
+      finalWidth = path.container.width;
+      horizontalClamped = res.wasClamped;
     } else if (path.columnIndex > 0) {
-      // Boundary between previous top-level column and this column
       const prevCol = next.columns[path.columnIndex - 1];
       const currCol = path.column;
 
@@ -289,9 +324,8 @@ export function applyContainerBorderResize(
       normalizeColumnGeometry(prevCol, config);
       normalizeColumnGeometry(currCol, config);
 
-      finalWidth = Math.round(snapshot.containerWidth - clampedDelta);
-      isAtMinWidth = currCol.width <= currMin;
-      isAtMaxWidth = currMax !== Infinity && currCol.width >= currMax;
+      finalWidth = path.container.width;
+      horizontalClamped = Math.abs(clampedDelta - deltaX) > 0.5;
     }
   } else if (isRight && capability.right.canResize) {
     const rowSplit = findAncestorSplit(
@@ -301,50 +335,21 @@ export function applyContainerBorderResize(
     );
 
     if (rowSplit) {
-      const group = rowSplit.group;
-      const children = group.children || [];
-      const leftNode = children[rowSplit.childIndex];
-      const rightNode = children[rowSplit.childIndex + 1];
-
       const groupWidth =
-        snapshot.groupWidths[group.id] ||
+        snapshot.groupWidths[rowSplit.group.id] ||
         getColumnActualWidth(path.column, config);
-      const gutterTotal = Math.max(0, children.length - 1) * config.splitterSize;
-      const usableWidth = Math.max(1, groupWidth - gutterTotal);
-
-      const leftStartPx = ((leftNode.sizePercentage ?? 50) / 100) * usableWidth;
-      const rightStartPx =
-        ((rightNode.sizePercentage ?? 50) / 100) * usableWidth;
-
-      const leftMin = getNodeMinWidth(leftNode, config);
-      const leftMax = getNodeMaxWidth(leftNode, config) ?? Infinity;
-      const rightMin = getNodeMinWidth(rightNode, config);
-      const rightMax = getNodeMaxWidth(rightNode, config) ?? Infinity;
-
-      const minDelta = Math.max(leftMin - leftStartPx, rightStartPx - rightMax);
-      const maxDelta = Math.min(leftMax - leftStartPx, rightStartPx - rightMin);
-      const safeMin = Math.min(minDelta, maxDelta);
-      const safeMax = Math.max(minDelta, maxDelta);
-
-      const clampedDelta = clamp(deltaX, safeMin, safeMax);
-      const newLeftPx = leftStartPx + clampedDelta;
-      const newRightPx = rightStartPx - clampedDelta;
-
-      leftNode.sizePercentage = Number(
-        ((newLeftPx / usableWidth) * 100).toFixed(4),
+      const res = resizeSiblingBoundary(
+        rowSplit.group,
+        rowSplit.childIndex,
+        groupWidth,
+        deltaX,
+        "horizontal",
+        config,
       );
-      rightNode.sizePercentage = Number(
-        ((newRightPx / usableWidth) * 100).toFixed(4),
-      );
-
       normalizeColumnGeometry(path.column, config);
-
-      finalWidth =
-        leftNode.id === containerId ? newLeftPx : snapshot.containerWidth + clampedDelta;
-      isAtMinWidth = clampedDelta <= safeMin + 0.5 && leftStartPx - leftMin <= rightMax - rightStartPx;
-      isAtMaxWidth = clampedDelta >= safeMax - 0.5 && leftMax - leftStartPx <= rightStartPx - rightMin;
+      finalWidth = path.container.width;
+      horizontalClamped = res.wasClamped;
     } else {
-      // Outer right edge of top-level column -> expands/shrinks column directly
       const colStart = getColumnActualWidth(path.column, config);
       const colMin = getNodeMinWidth(path.column, config);
       const colMax = getNodeMaxWidth(path.column, config) ?? Infinity;
@@ -353,16 +358,12 @@ export function applyContainerBorderResize(
       path.column.width = Math.round(clampedWidth);
       normalizeColumnGeometry(path.column, config);
 
-      finalWidth = path.column.width;
-      isAtMinWidth = path.column.width <= colMin;
-      isAtMaxWidth = colMax !== Infinity && path.column.width >= colMax;
+      finalWidth = path.container.width;
+      horizontalClamped = Math.abs(clampedWidth - (colStart + deltaX)) > 0.5;
     }
   }
 
   // 2. Vertical resize
-  const isTop = edge.includes("top");
-  const isBottom = edge.includes("bottom");
-
   if (isTop && capability.top.canResize) {
     const colSplit = findAncestorSplit(
       path.ancestors,
@@ -371,47 +372,30 @@ export function applyContainerBorderResize(
     );
 
     if (colSplit) {
-      const group = colSplit.group;
-      const children = group.children || [];
-      const topNode = children[colSplit.childIndex - 1];
-      const bottomNode = children[colSplit.childIndex];
-
       const groupHeight =
-        snapshot.groupHeights[group.id] || snapshot.containerHeight * 2;
-      const gutterTotal = Math.max(0, children.length - 1) * config.splitterSize;
-      const usableHeight = Math.max(1, groupHeight - gutterTotal);
-
-      const topStartPx = ((topNode.sizePercentage ?? 50) / 100) * usableHeight;
-      const bottomStartPx =
-        ((bottomNode.sizePercentage ?? 50) / 100) * usableHeight;
-
-      const topMin = getNodeMinHeight(topNode, config);
-      const topMax = getNodeMaxHeight(topNode, config) ?? Infinity;
-      const bottomMin = getNodeMinHeight(bottomNode, config);
-      const bottomMax = getNodeMaxHeight(bottomNode, config) ?? Infinity;
-
-      const minDelta = Math.max(topMin - topStartPx, bottomStartPx - bottomMax);
-      const maxDelta = Math.min(topMax - topStartPx, bottomStartPx - bottomMin);
-      const safeMin = Math.min(minDelta, maxDelta);
-      const safeMax = Math.max(minDelta, maxDelta);
-
-      const clampedDelta = clamp(deltaY, safeMin, safeMax);
-      const newTopPx = topStartPx + clampedDelta;
-      const newBottomPx = bottomStartPx - clampedDelta;
-
-      topNode.sizePercentage = Number(
-        ((newTopPx / usableHeight) * 100).toFixed(4),
+        snapshot.groupHeights[colSplit.group.id] || snapshot.containerHeight * 2;
+      const res = resizeSiblingBoundary(
+        colSplit.group,
+        colSplit.childIndex - 1,
+        groupHeight,
+        deltaY,
+        "vertical",
+        config,
       );
-      bottomNode.sizePercentage = Number(
-        ((newBottomPx / usableHeight) * 100).toFixed(4),
-      );
-
       normalizeColumnGeometry(path.column, config);
-
+      const bottomChild = (colSplit.group.children || [])[colSplit.childIndex];
       finalHeight =
-        bottomNode.id === containerId ? newBottomPx : snapshot.containerHeight - clampedDelta;
-      isAtMinHeight = clampedDelta >= safeMax - 0.5;
-      isAtMaxHeight = clampedDelta <= safeMin + 0.5 && bottomMax !== Infinity;
+        bottomChild.id === containerId ? res.newSecondPx : snapshot.containerHeight - (deltaY);
+      if (bottomChild.id !== containerId) {
+        const usableH = Math.max(
+          1,
+          groupHeight -
+            Math.max(0, (colSplit.group.children || []).length - 1) *
+              config.splitterSize,
+        );
+        finalHeight = ((bottomChild.sizePercentage ?? 50) / 100) * usableH;
+      }
+      verticalClamped = res.wasClamped;
     }
   } else if (isBottom && capability.bottom.canResize) {
     const colSplit = findAncestorSplit(
@@ -421,49 +405,49 @@ export function applyContainerBorderResize(
     );
 
     if (colSplit) {
-      const group = colSplit.group;
-      const children = group.children || [];
-      const topNode = children[colSplit.childIndex];
-      const bottomNode = children[colSplit.childIndex + 1];
-
       const groupHeight =
-        snapshot.groupHeights[group.id] || snapshot.containerHeight * 2;
-      const gutterTotal = Math.max(0, children.length - 1) * config.splitterSize;
-      const usableHeight = Math.max(1, groupHeight - gutterTotal);
-
-      const topStartPx = ((topNode.sizePercentage ?? 50) / 100) * usableHeight;
-      const bottomStartPx =
-        ((bottomNode.sizePercentage ?? 50) / 100) * usableHeight;
-
-      const topMin = getNodeMinHeight(topNode, config);
-      const topMax = getNodeMaxHeight(topNode, config) ?? Infinity;
-      const bottomMin = getNodeMinHeight(bottomNode, config);
-      const bottomMax = getNodeMaxHeight(bottomNode, config) ?? Infinity;
-
-      const minDelta = Math.max(topMin - topStartPx, bottomStartPx - bottomMax);
-      const maxDelta = Math.min(topMax - topStartPx, bottomStartPx - bottomMin);
-      const safeMin = Math.min(minDelta, maxDelta);
-      const safeMax = Math.max(minDelta, maxDelta);
-
-      const clampedDelta = clamp(deltaY, safeMin, safeMax);
-      const newTopPx = topStartPx + clampedDelta;
-      const newBottomPx = bottomStartPx - clampedDelta;
-
-      topNode.sizePercentage = Number(
-        ((newTopPx / usableHeight) * 100).toFixed(4),
+        snapshot.groupHeights[colSplit.group.id] || snapshot.containerHeight * 2;
+      const res = resizeSiblingBoundary(
+        colSplit.group,
+        colSplit.childIndex,
+        groupHeight,
+        deltaY,
+        "vertical",
+        config,
       );
-      bottomNode.sizePercentage = Number(
-        ((newBottomPx / usableHeight) * 100).toFixed(4),
-      );
-
       normalizeColumnGeometry(path.column, config);
-
-      finalHeight =
-        topNode.id === containerId ? newTopPx : snapshot.containerHeight + clampedDelta;
-      isAtMinHeight = clampedDelta <= safeMin + 0.5;
-      isAtMaxHeight = clampedDelta >= safeMax - 0.5 && topMax !== Infinity;
+      const topChild = (colSplit.group.children || [])[colSplit.childIndex];
+      if (topChild.id === containerId) {
+        finalHeight = res.newFirstPx;
+      } else {
+        const usableH = Math.max(
+          1,
+          groupHeight -
+            Math.max(0, (colSplit.group.children || []).length - 1) *
+              config.splitterSize,
+        );
+        finalHeight = ((topChild.sizePercentage ?? 50) / 100) * usableH;
+      }
+      verticalClamped = res.wasClamped;
     }
   }
+
+  const containerMinW = getNodeMinWidth(path.container, config);
+  const containerMaxW = getNodeMaxWidth(path.container, config);
+  const containerMinH = getNodeMinHeight(path.container, config);
+  const containerMaxH = getNodeMaxHeight(path.container, config);
+
+  const isAtMinWidth = (isLeft || isRight) && finalWidth <= containerMinW + 0.5;
+  const isAtMaxWidth =
+    (isLeft || isRight) &&
+    containerMaxW !== undefined &&
+    finalWidth >= containerMaxW - 0.5;
+  const isAtMinHeight =
+    (isTop || isBottom) && finalHeight <= containerMinH + 0.5;
+  const isAtMaxHeight =
+    (isTop || isBottom) &&
+    containerMaxH !== undefined &&
+    finalHeight >= containerMaxH - 0.5;
 
   return {
     model: next,
@@ -477,6 +461,13 @@ export function applyContainerBorderResize(
       isAtMaxWidth,
       isAtMinHeight,
       isAtMaxHeight,
+      isLimitReached:
+        horizontalClamped ||
+        verticalClamped ||
+        isAtMinWidth ||
+        isAtMaxWidth ||
+        isAtMinHeight ||
+        isAtMaxHeight,
     },
   };
 }

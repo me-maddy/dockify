@@ -152,7 +152,7 @@ const DockContainerView: React.FC<DockContainerViewProps> = ({
                 key={panel.id}
                 className={isActive ? styles.panelActive : styles.panelHidden}
               >
-                {factory(panel.component)}
+                {factory(panel.component, panel)}
               </div>
             );
           })

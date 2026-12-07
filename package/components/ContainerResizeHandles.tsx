@@ -55,7 +55,8 @@ export const ContainerResizeHandles: React.FC<ContainerResizeHandlesProps> = ({
 
   const isAtLimit = Boolean(
     activeResizeState &&
-      (activeResizeState.isAtMinWidth ||
+      (activeResizeState.isLimitReached ||
+        activeResizeState.isAtMinWidth ||
         activeResizeState.isAtMaxWidth ||
         activeResizeState.isAtMinHeight ||
         activeResizeState.isAtMaxHeight),
@@ -66,6 +67,7 @@ export const ContainerResizeHandles: React.FC<ContainerResizeHandlesProps> = ({
   if (activeResizeState?.isAtMaxWidth) limitLabels.push("MAX W");
   if (activeResizeState?.isAtMinHeight) limitLabels.push("MIN H");
   if (activeResizeState?.isAtMaxHeight) limitLabels.push("MAX H");
+  if (isAtLimit && limitLabels.length === 0) limitLabels.push("LIMIT");
 
   const cssVars = {
     "--dockify-edge-hit": `${config.resize.edgeHitSize}px`,

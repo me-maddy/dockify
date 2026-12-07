@@ -7,6 +7,8 @@
   --dockify-danger-text: #b91c1c;
   --dockify-danger-detail: #dc2626;
   --dockify-danger-border: rgb(239 68 68 / 38%);
+  --dockify-resize-limit: #f59e0b;
+  --dockify-resize-limit-text: #b45309;
   --dockify-canvas-bg: #eef2f6;
   --dockify-surface: #ffffff;
   --dockify-surface-elevated: #ffffff;
@@ -52,6 +54,8 @@
   --dockify-danger-text: #fecaca;
   --dockify-danger-detail: #fca5a5;
   --dockify-danger-border: rgb(248 113 113 / 45%);
+  --dockify-resize-limit: #fbbf24;
+  --dockify-resize-limit-text: #fcd34d;
   --dockify-canvas-bg: #0b1120;
   --dockify-surface: #111827;
   --dockify-surface-elevated: #1e293b;

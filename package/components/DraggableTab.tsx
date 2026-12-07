@@ -66,11 +66,12 @@ export const DraggableTab: React.FC<DraggableTabProps> = ({
   );
 
   return (
-    <button
+    <div
       ref={setCombinedRef}
       {...attributes}
       {...listeners}
-      type="button"
+      role="tab"
+      aria-selected={isSelected}
       className={`${styles.tab} ${isSelected ? styles.selected : ""} ${
         isDragging ? styles.dragging : ""
       }`}
@@ -84,8 +85,10 @@ export const DraggableTab: React.FC<DraggableTabProps> = ({
       )}
       <span className={styles.title}>{panel.title}</span>
       {panel.closable !== false && (
-        <span
+        <button
+          type="button"
           className={styles.closeButton}
+          aria-label={`Close ${panel.title}`}
           onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation();
@@ -100,11 +103,11 @@ export const DraggableTab: React.FC<DraggableTabProps> = ({
           >
             <path d="m4 4 8 8M12 4l-8 8" />
           </svg>
-        </span>
+        </button>
       )}
       {isDropIndicatorAfter && (
         <div className={`${styles.dropIndicator} ${styles.after}`} />
       )}
-    </button>
+    </div>
   );
 };

@@ -88,7 +88,7 @@ const DragPreview: React.FC = () => {
 
               return (
                 <div className={styles.panelContent}>
-                  {factory(activePanel.component)}
+                  {factory(activePanel.component, activePanel)}
                   <div className={styles.contentTint} />
                 </div>
               );
