@@ -19,6 +19,11 @@
   opacity: 0.45;
 }
 
+.dropTargetStrip {
+  background-color: var(--dockify-accent-soft, rgb(37 99 235 / 10%));
+  box-shadow: inset 0 -2px 0 0 var(--dockify-accent, #2563eb);
+}
+
 .dragHandleWrap {
   display: flex;
   align-items: center;

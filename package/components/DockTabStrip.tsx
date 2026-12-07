@@ -31,17 +31,30 @@ const DockTabStrip: React.FC<DockTabStripProps> = ({
   container,
 }) => {
   const {
+    activeDragEntity,
     activeDropTargetEntity,
     toggleMaximizedContainer,
     handleOnCloseContainer,
   } = useDocking();
 
-  const isTargetContainer =
+  const isDraggingSelfContainer =
+    activeDragEntity?.type === ActiveDragEntityType.CONTAINER &&
+    activeDragEntity.containerId === containerId;
+  const isDraggingSoleSelfPanel =
+    activeDragEntity?.type === ActiveDragEntityType.PANEL &&
+    activeDragEntity.containerId === containerId &&
+    panels.length <= 1;
+
+  const isTabBarDropActive =
+    !isDraggingSelfContainer &&
+    !isDraggingSoleSelfPanel &&
     activeDropTargetEntity?.containerId === containerId &&
+    (activeDropTargetEntity?.type === ActiveDropTargetEntityType.TAB ||
+      activeDropTargetEntity?.type === ActiveDropTargetEntityType.TABSET) &&
     activeDropTargetEntity?.zone === DockZone.Center &&
     activeDropTargetEntity?.validation?.isValid !== false;
 
-  const targetIdx = isTargetContainer
+  const targetIdx = isTabBarDropActive
     ? activeDropTargetEntity.type === ActiveDropTargetEntityType.TABSET
       ? panels.length
       : activeDropTargetEntity.index
@@ -81,7 +94,9 @@ const DockTabStrip: React.FC<DockTabStripProps> = ({
 
   return (
     <div
-      className={`${styles.tabStrip} ${isContainerDragging ? styles.dragging : ""}`}
+      className={`${styles.tabStrip} ${isContainerDragging ? styles.dragging : ""} ${
+        isTabBarDropActive && panels.length > 0 ? styles.dropTargetStrip : ""
+      }`}
       onDoubleClick={(e) => {
         if (e.target === e.currentTarget && toggleMaximizedContainer) {
           toggleMaximizedContainer(containerId);

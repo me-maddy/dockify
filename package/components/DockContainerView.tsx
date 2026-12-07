@@ -6,7 +6,6 @@ import { ModelNode } from "../types/model";
 import { useDocking } from "../hooks";
 import styles from "../styles/DockContainer.module.css";
 import commonStyles from "../styles/Common.module.css";
-import { DockZone } from "../enums/dock";
 import {
   ActiveDragEntityType,
   ActiveDropTargetEntityType,
@@ -82,18 +81,18 @@ const DockContainerView: React.FC<DockContainerViewProps> = ({
     activeDragEntity.containerId === container.id &&
     panels.length <= 1;
 
-  const isIntraTabReorder =
+  const isTabBarTarget =
     isThisContainerTarget &&
-    activeDropTargetEntity?.zone === DockZone.Center &&
-    typeof activeDropTargetEntity.index === "number" &&
-    activeDragEntity?.containerId === container.id;
+    (activeDropTargetEntity?.type === ActiveDropTargetEntityType.TAB ||
+      activeDropTargetEntity?.type === ActiveDropTargetEntityType.TABSET);
 
+  // Only show the container overlay for container-body targets, empty containers, or invalid-size alerts
   const showDropOverlay =
     isThisContainerTarget &&
     !isDraggingSelfContainer &&
     !isDraggingSoleSelfPanel &&
     (isInvalidDrop ||
-      (!isIntraTabReorder && Boolean(activeDropTargetEntity?.zone)));
+      ((!isTabBarTarget || isEmpty) && Boolean(activeDropTargetEntity?.zone)));
 
   const derivedMinWidth = getNodeMinWidth(container, config);
 
