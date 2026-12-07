@@ -10,6 +10,7 @@ import {
   useSensors,
 } from "@dnd-kit/core";
 import { useDocking } from "./useDocking";
+import { DockZone } from "../enums/dock";
 import {
   ActiveDragEntityType,
   ActiveDropTargetEntityType,
@@ -23,6 +24,7 @@ export function useDockDragHandlers() {
   const {
     model,
     config,
+    maximizedContainerId,
     activeDragEntity,
     activeDropTargetEntity,
     setActiveDragEntity,
@@ -60,6 +62,16 @@ export function useDockDragHandlers() {
         return null;
       }
 
+      if (maximizedContainerId) {
+        const isSameMaximizedTabReorder =
+          dragEntity?.type === ActiveDragEntityType.PANEL &&
+          rawTarget.containerId === maximizedContainerId &&
+          rawTarget.zone === DockZone.Center;
+        if (!isSameMaximizedTabReorder) {
+          return null;
+        }
+      }
+
       const validation = validateDropTarget(
         model,
         dragEntity,
@@ -72,7 +84,7 @@ export function useDockDragHandlers() {
         validation: validation ?? undefined,
       };
     },
-    [model, config],
+    [model, config, maximizedContainerId],
   );
 
   const handleDragStart = useCallback(

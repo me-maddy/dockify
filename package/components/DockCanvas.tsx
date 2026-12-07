@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useLayoutEffect, useMemo } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { DndContext } from "@dnd-kit/core";
 import { useDocking, useDockDragHandlers } from "../hooks";
 import styles from "../styles/DockCanvas.module.css";
@@ -29,6 +29,7 @@ export const DockCanvas: React.FC<DockCanvasProps> = ({ className }) => {
     activeResizeState,
     scrollContainerRef,
     pendingScrollLeftRef,
+    savedScrollLeftRef,
   } = useDocking();
 
   const {
@@ -42,15 +43,35 @@ export const DockCanvas: React.FC<DockCanvasProps> = ({ className }) => {
     handleDragEnd,
   } = useDockDragHandlers();
 
+  const isMaximizedMode = Boolean(maximizedContainerId);
+  const wasMaximizedRef = useRef(false);
+
   useLayoutEffect(() => {
+    const scrollEl = scrollContainerRef.current;
+
+    if (wasMaximizedRef.current && !isMaximizedMode) {
+      if (scrollEl && savedScrollLeftRef.current !== null) {
+        scrollEl.scrollLeft = savedScrollLeftRef.current;
+      }
+      savedScrollLeftRef.current = null;
+    }
+    wasMaximizedRef.current = isMaximizedMode;
+
     if (
+      !isMaximizedMode &&
       pendingScrollLeftRef.current !== null &&
-      scrollContainerRef.current
+      scrollEl
     ) {
-      scrollContainerRef.current.scrollLeft = pendingScrollLeftRef.current;
+      scrollEl.scrollLeft = pendingScrollLeftRef.current;
       pendingScrollLeftRef.current = null;
     }
-  }, [model, pendingScrollLeftRef, scrollContainerRef]);
+  }, [
+    model,
+    isMaximizedMode,
+    pendingScrollLeftRef,
+    savedScrollLeftRef,
+    scrollContainerRef,
+  ]);
 
   useEffect(() => {
     if (!activeDragEntity) return;
@@ -71,8 +92,6 @@ export const DockCanvas: React.FC<DockCanvasProps> = ({ className }) => {
       document.body.style.userSelect = prevUserSelect;
     };
   }, [activeResizeState]);
-
-  const isMaximizedMode = Boolean(maximizedContainerId);
 
   const canvasMinWidth = useMemo(() => {
     return calculateCanvasMinWidth(model, config.splitterSize, config);

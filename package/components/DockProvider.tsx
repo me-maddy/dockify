@@ -72,6 +72,7 @@ export interface DockingContextValue {
   >;
   scrollContainerRef: React.RefObject<HTMLDivElement | null>;
   pendingScrollLeftRef: React.MutableRefObject<number | null>;
+  savedScrollLeftRef: React.MutableRefObject<number | null>;
   availableWidgets?: DockWidgetTemplate[];
   onAddWidget?: (context: EmptyContainerContext) => void;
   renderEmptyContainer?: (context: EmptyContainerContext) => React.ReactNode;
@@ -106,6 +107,7 @@ export function DockProvider({
     useState<ActiveResizeState | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const pendingScrollLeftRef = useRef<number | null>(null);
+  const savedScrollLeftRef = useRef<number | null>(null);
   const [maximizedContainerId, setMaximizedContainerId] = useState<
     string | null
   >(null);
@@ -131,11 +133,20 @@ export function DockProvider({
 
   const toggleMaximizedContainer = useCallback(
     (containerId: string | null) => {
-      setMaximizedContainerId((prevId) =>
-        prevId === containerId ? null : containerId,
-      );
+      if (containerId === null || maximizedContainerId === containerId) {
+        if (maximizedContainerId !== null) {
+          setMaximizedContainerId(null);
+        }
+        return;
+      }
+
+      if (maximizedContainerId === null) {
+        savedScrollLeftRef.current =
+          scrollContainerRef.current?.scrollLeft ?? 0;
+      }
+      setMaximizedContainerId(containerId);
     },
-    [],
+    [maximizedContainerId],
   );
 
   const handleOnChangeModel = useCallback(
@@ -234,6 +245,7 @@ export function DockProvider({
       setActiveResizeState,
       scrollContainerRef,
       pendingScrollLeftRef,
+      savedScrollLeftRef,
       availableWidgets,
       onAddWidget,
       renderEmptyContainer,
