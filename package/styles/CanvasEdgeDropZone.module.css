@@ -1,0 +1,83 @@
+.dropZone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 1.5px dashed var(--dockify-border-strong, #cbd5e1);
+  border-radius: var(--dockify-radius-container, 8px);
+  background: var(--dockify-surface-muted, #f8fafc);
+  color: var(--dockify-text-muted, #64748b);
+  text-align: center;
+  padding: 12px;
+  box-sizing: border-box;
+  cursor: default;
+  user-select: none;
+  transition: all 150ms ease;
+}
+
+.startRail {
+  position: absolute;
+  z-index: 35;
+  top: var(--dockify-gutter, 8px);
+  bottom: var(--dockify-gutter, 8px);
+  left: var(--dockify-gutter, 8px);
+  width: 132px;
+  background: color-mix(in srgb, var(--dockify-surface, #ffffff) 90%, transparent);
+  backdrop-filter: blur(4px);
+  box-shadow: var(--dockify-shadow-overlay);
+}
+
+.endRail {
+  position: relative;
+  width: 220px;
+  min-width: 190px;
+  height: 100%;
+  flex-shrink: 0;
+  margin-right: 8px;
+}
+
+.idle:hover {
+  border-color: var(--dockify-accent, #2563eb);
+}
+
+.hovered {
+  border-style: solid;
+  border-color: var(--dockify-accent, #2563eb);
+  background: var(--dockify-accent-soft, rgb(37 99 235 / 12%));
+  color: var(--dockify-accent, #2563eb);
+}
+
+.invalid {
+  border-color: var(--dockify-danger, #ef4444);
+  background: rgb(239 68 68 / 10%);
+  color: var(--dockify-danger, #ef4444);
+  outline: 2px solid var(--dockify-danger, #ef4444);
+  outline-offset: 2px;
+}
+
+.iconCircle {
+  display: flex;
+  width: 38px;
+  height: 38px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--dockify-border, #dce3ec);
+  border-radius: 9999px;
+  background: var(--dockify-surface, #ffffff);
+  box-shadow: var(--dockify-shadow-container);
+}
+
+.icon {
+  width: 18px;
+  height: 18px;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 2.2;
+}
+
+.label {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}

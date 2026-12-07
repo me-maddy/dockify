@@ -1,199 +1,234 @@
 import { ClientRect, CollisionDetection } from "@dnd-kit/core";
-import { DEFAULT_DOCK_ZONE_THRESHOLD } from "../config/contants";
-import { ActiveDragEntity, ActiveDropTargetEntity } from "../types/docking";
+import { DEFAULT_DOCK_CONFIG } from "../config/defaults";
+import { DockZone } from "../enums/dock";
 import {
   ActiveDragEntityType,
   ActiveDropTargetEntityType,
 } from "../enums/dragEntityType";
-import { DockZone } from "../enums/dock";
+import { DockZoneOptions } from "../types/config";
+import { ActiveDragEntity, ActiveDropTargetEntity } from "../types/docking";
+
+function isPointInsideRect(x: number, y: number, rect: ClientRect): boolean {
+  return (
+    x >= rect.left &&
+    x <= rect.right &&
+    y >= rect.top &&
+    y <= rect.bottom
+  );
+}
 
 /**
  * Calculates which quadrant of a rectangle a point (pointerX, pointerY) falls into.
- * - Top 25%: 'top'
- * - Bottom 25%: 'bottom'
- * - Left 25%: 'left'
- * - Right 25%: 'right'
- * - Center 50%: 'center'
  */
 export function calculateDockZone(
   rect: ClientRect,
   pointerX: number,
   pointerY: number,
-  threshold: number = DEFAULT_DOCK_ZONE_THRESHOLD,
+  zoneOptions: DockZoneOptions = DEFAULT_DOCK_CONFIG.zones,
+  isEmptyTarget: boolean = false,
 ): DockZone {
   const width = rect.width;
   const height = rect.height;
 
   if (width <= 0 || height <= 0) return DockZone.Center;
 
+  const threshold = zoneOptions.dockZoneThreshold;
   const relX = (pointerX - rect.left) / width;
   const relY = (pointerY - rect.top) / height;
 
-  // Check edge thresholds
-  if (relY < threshold) return DockZone.Top;
-  if (relY > 1 - threshold) return DockZone.Bottom;
-  if (relX < threshold) return DockZone.Left;
-  if (relX > 1 - threshold) return DockZone.Right;
+  // Empty containers only accept horizontal edge splits or center fill (avoid splitting an empty box vertically)
+  if (!isEmptyTarget && zoneOptions.enableDropVertical) {
+    if (relY < threshold) return DockZone.Top;
+    if (relY > 1 - threshold) return DockZone.Bottom;
+  }
 
-  return DockZone.Center;
+  if (zoneOptions.enableDropHorizontal && !isEmptyTarget) {
+    if (relX < threshold) return DockZone.Left;
+    if (relX > 1 - threshold) return DockZone.Right;
+  }
+
+  if (zoneOptions.enableDropCenter || isEmptyTarget) {
+    return DockZone.Center;
+  }
+
+  return DockZone.Right;
 }
 
 export const dockCollisionDetection: (
-  threshold?: number,
+  zoneOptions?: DockZoneOptions,
 ) => CollisionDetection =
-  (threshold = DEFAULT_DOCK_ZONE_THRESHOLD) =>
+  (zoneOptions = DEFAULT_DOCK_CONFIG.zones) =>
   ({ active, pointerCoordinates, droppableContainers }) => {
     if (!pointerCoordinates) return [];
 
+    const dragData = active.data.current as ActiveDragEntity | undefined;
     const isDraggingContainer =
-      active.data.current &&
-      (active.data.current as ActiveDragEntity).type ===
-        ActiveDragEntityType.CONTAINER;
+      dragData?.type === ActiveDragEntityType.CONTAINER;
     const { x, y } = pointerCoordinates;
 
-    // Pass 1: Check Tab targets for precise intra-container tab reordering (only for single tab drags)
-    if (!isDraggingContainer) {
+    const getContainerRect = (containerId?: string): ClientRect | null => {
+      if (!containerId) return null;
+      const containerDroppable = droppableContainers.find(
+        (d) => d.id === containerId,
+      );
+      return containerDroppable?.rect.current ?? null;
+    };
+
+    // Pass 1: Individual Tab targets for intra/cross-container tab reordering
+    if (!isDraggingContainer && zoneOptions.enableDropCenter) {
       for (const droppableContainer of droppableContainers) {
-        const data: ActiveDropTargetEntity | undefined = droppableContainer.data
-          .current as ActiveDropTargetEntity;
-        if (!data) continue;
-        if (data.type === ActiveDropTargetEntityType.TAB) {
-          const rect = droppableContainer.rect.current;
-          if (!rect) continue;
+        const data = droppableContainer.data.current as
+          | ActiveDropTargetEntity
+          | undefined;
+        if (!data || data.type !== ActiveDropTargetEntityType.TAB) continue;
 
-          const isInside =
-            x >= rect.left &&
-            x <= rect.right &&
-            y >= rect.top &&
-            y <= rect.bottom;
-
-          if (isInside) {
-            const width = rect.width;
-            const relX = width > 0 ? (x - rect.left) / width : 0;
-            const targetIndex =
-              relX > 0.5 ? (data?.index || 0) + 1 : data.index;
-
-            return [
-              {
-                id: droppableContainer.id,
-                data: {
-                  droppableContainer: droppableContainer,
-                  value: {
-                    type: data.type,
-                    columnId: data.columnId,
-                    containerId: data.containerId,
-                    panelId: data.panelId,
-                    zone: DockZone.Center,
-                    index: targetIndex,
-                  },
-                },
-              },
-            ];
-          }
-        }
-      }
-    }
-
-    for (const droppableContainer of droppableContainers) {
-      const data: ActiveDropTargetEntity | undefined = droppableContainer.data
-        .current as ActiveDropTargetEntity;
-      if (!data) continue;
-      if (data.type === ActiveDropTargetEntityType.TABSET) {
         const rect = droppableContainer.rect.current;
-        if (!rect) continue;
+        if (!rect || !isPointInsideRect(x, y, rect)) continue;
 
-        const isInside =
-          x >= rect.left &&
-          x <= rect.right &&
-          y >= rect.top &&
-          y <= rect.bottom;
+        const width = rect.width;
+        const relX = width > 0 ? (x - rect.left) / width : 0;
+        const targetIndex =
+          relX > 0.5 ? (data.index ?? 0) + 1 : (data.index ?? 0);
+        const parentRect = getContainerRect(data.containerId) ?? rect;
 
-        if (isInside) {
-          return [
-            {
-              id: droppableContainer.id,
-              data: {
-                droppableContainer: droppableContainer,
-                value: {
-                  type: data.type,
-                  columnId: data.columnId,
-                  containerId: data.containerId,
-                  zone: DockZone.Center,
-                },
-              },
-            },
-          ];
-        }
-      }
-    }
-
-    // Pass 2: Check canvas-end drop target
-    for (const droppable of droppableContainers) {
-      if (droppable.id === ActiveDropTargetEntityType.CANVAS_END) {
-        const rect = droppable.rect.current;
-        if (!rect) continue;
-
-        const isInside =
-          x >= rect.left &&
-          x <= rect.right &&
-          y >= rect.top &&
-          y <= rect.bottom;
-
-        if (isInside) {
-          return [
-            {
-              id: droppable.id,
-              data: {
-                droppableContainer: droppable,
-                value: {
-                  type: ActiveDropTargetEntityType.CANVAS_END,
-                  containerId: ActiveDropTargetEntityType.CANVAS_END,
-                  zone: ActiveDropTargetEntityType.CANVAS_END,
-                },
-              },
-            },
-          ];
-        }
-      }
-    }
-
-    // Pass 3: Check standard containers (tab grouping vs quadrant splitting)
-    for (const droppable of droppableContainers) {
-      const data: ActiveDropTargetEntity | undefined = droppable.data
-        .current as ActiveDropTargetEntity;
-
-      // Ignore tab droppables and canvas-end in pass 3
-      if (
-        !data ||
-        data.type === ActiveDropTargetEntityType.TAB ||
-        data.type === ActiveDropTargetEntityType.TABSET ||
-        droppable.id === ActiveDropTargetEntityType.CANVAS_END
-      )
-        continue;
-
-      const rect = droppable.rect.current;
-      if (!rect) continue;
-
-      const isInside =
-        x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
-
-      if (isInside) {
-        const zone = calculateDockZone(rect, x, y, threshold);
         return [
           {
-            id: droppable.id,
+            id: droppableContainer.id,
             data: {
-              droppableContainer: droppable,
+              droppableContainer,
               value: {
-                type: ActiveDropTargetEntityType.CONTAINER,
-                containerId: droppable.id as string,
-                columnId: droppable.data.current?.columnId,
-                zone,
-              },
+                type: data.type,
+                columnId: data.columnId,
+                containerId: data.containerId,
+                panelId: data.panelId,
+                zone: DockZone.Center,
+                index: targetIndex,
+                rect: {
+                  width: parentRect.width,
+                  height: parentRect.height,
+                },
+              } satisfies ActiveDropTargetEntity,
             },
           },
         ];
       }
+    }
+
+    // Pass 1b: Tabset strip empty space (drop as last tab)
+    if (zoneOptions.enableDropCenter) {
+      for (const droppableContainer of droppableContainers) {
+        const data = droppableContainer.data.current as
+          | ActiveDropTargetEntity
+          | undefined;
+        if (!data || data.type !== ActiveDropTargetEntityType.TABSET) continue;
+
+        const rect = droppableContainer.rect.current;
+        if (!rect || !isPointInsideRect(x, y, rect)) continue;
+
+        const parentRect = getContainerRect(data.containerId) ?? rect;
+
+        return [
+          {
+            id: droppableContainer.id,
+            data: {
+              droppableContainer,
+              value: {
+                type: data.type,
+                columnId: data.columnId,
+                containerId: data.containerId,
+                zone: DockZone.Center,
+                rect: {
+                  width: parentRect.width,
+                  height: parentRect.height,
+                },
+              } satisfies ActiveDropTargetEntity,
+            },
+          },
+        ];
+      }
+    }
+
+    // Pass 2: Canvas Start & Canvas End drop rails (new top-level columns)
+    for (const droppable of droppableContainers) {
+      const isStart =
+        droppable.id === ActiveDropTargetEntityType.CANVAS_START &&
+        zoneOptions.enableCanvasStart;
+      const isEnd =
+        droppable.id === ActiveDropTargetEntityType.CANVAS_END &&
+        zoneOptions.enableCanvasEnd;
+
+      if (!isStart && !isEnd) continue;
+
+      const rect = droppable.rect.current;
+      if (!rect || !isPointInsideRect(x, y, rect)) continue;
+
+      const edgeType = isStart
+        ? ActiveDropTargetEntityType.CANVAS_START
+        : ActiveDropTargetEntityType.CANVAS_END;
+
+      return [
+        {
+          id: droppable.id,
+          data: {
+            droppableContainer: droppable,
+            value: {
+              type: edgeType,
+              containerId: edgeType,
+              rect: {
+                width: rect.width,
+                height: rect.height,
+              },
+            } satisfies ActiveDropTargetEntity,
+          },
+        },
+      ];
+    }
+
+    // Pass 3: Standard containers (tab grouping vs vertical/horizontal splitting)
+    for (const droppable of droppableContainers) {
+      const data = droppable.data.current as
+        | (ActiveDropTargetEntity & { isEmpty?: boolean })
+        | undefined;
+
+      if (
+        !data ||
+        data.type === ActiveDropTargetEntityType.TAB ||
+        data.type === ActiveDropTargetEntityType.TABSET ||
+        droppable.id === ActiveDropTargetEntityType.CANVAS_START ||
+        droppable.id === ActiveDropTargetEntityType.CANVAS_END
+      ) {
+        continue;
+      }
+
+      const rect = droppable.rect.current;
+      if (!rect || !isPointInsideRect(x, y, rect)) continue;
+
+      const zone = calculateDockZone(
+        rect,
+        x,
+        y,
+        zoneOptions,
+        Boolean(data.isEmpty),
+      );
+
+      return [
+        {
+          id: droppable.id,
+          data: {
+            droppableContainer: droppable,
+            value: {
+              type: ActiveDropTargetEntityType.CONTAINER,
+              containerId: droppable.id as string,
+              columnId: data.columnId,
+              zone,
+              rect: {
+                width: rect.width,
+                height: rect.height,
+              },
+            } satisfies ActiveDropTargetEntity,
+          },
+        },
+      ];
     }
 
     return [];

@@ -8,38 +8,50 @@ import React, {
   type PropsWithChildren,
 } from "react";
 import { DockFactory } from "../types/factory";
-import { Model } from "../types/model";
+import { Model, ModelNodePanel } from "../types/model";
 import { DockingOverflow, DockingTheme } from "../types/style";
 import {
+  addPanelToModel,
   removeContainerFromModel,
   removePanelFromModel,
   selectPanelInModel,
 } from "../utils/modelManager";
 import { ActiveDragEntity, ActiveDropTargetEntity } from "../types/docking";
+import { ActiveResizeState } from "../types/resize";
 import {
+  AddPanelToContainerHandlerProps,
   ClosePanelHandlerProps,
   SelectedPanelHandlerProps,
 } from "../types/handlers";
+import {
+  DockConfig,
+  DockConfigInput,
+  DockWidgetTemplate,
+  EmptyContainerContext,
+} from "../types/config";
+import { resolveDockConfig } from "../config/defaults";
+import { DockZone } from "../enums/dock";
 
 export interface DockProviderProps extends PropsWithChildren {
   initialModel: Model;
   factory: DockFactory;
-  overflowX?: DockingOverflow;
-  overflowY?: DockingOverflow;
-  theme?: DockingTheme;
-  dockZonethreshold?: number;
-  splitterSize?: number;
+  config?: DockConfigInput;
   onModelChange: (model: Model) => void;
+  availableWidgets?: DockWidgetTemplate[];
+  onAddWidget?: (context: EmptyContainerContext) => void;
+  renderEmptyContainer?: (context: EmptyContainerContext) => React.ReactNode;
+  renderEmptyCanvas?: () => React.ReactNode;
 }
 
 export interface DockingContextValue {
   model: Model;
   factory: DockFactory;
+  config: DockConfig;
   overflowX: DockingOverflow;
   overflowY: DockingOverflow;
   theme: DockingTheme;
-  dockZonethreshold?: number;
-  splitterSize?: number;
+  dockZoneThreshold: number;
+  splitterSize: number;
   onModelChange: (model: Model) => void;
   activeDragEntity: ActiveDragEntity | null;
   setActiveDragEntity: React.Dispatch<
@@ -52,9 +64,18 @@ export interface DockingContextValue {
   setActiveDropTargetEntity: React.Dispatch<
     React.SetStateAction<ActiveDropTargetEntity | null>
   >;
+  activeResizeState: ActiveResizeState | null;
+  setActiveResizeState: React.Dispatch<
+    React.SetStateAction<ActiveResizeState | null>
+  >;
+  availableWidgets?: DockWidgetTemplate[];
+  onAddWidget?: (context: EmptyContainerContext) => void;
+  renderEmptyContainer?: (context: EmptyContainerContext) => React.ReactNode;
+  renderEmptyCanvas?: () => React.ReactNode;
   handleOnCloseContainer: (containerId: string) => void;
   handleOnClosePanel: (props: ClosePanelHandlerProps) => void;
   handleOnSelectPanel: (props: SelectedPanelHandlerProps) => void;
+  handleOnAddPanelToContainer: (props: AddPanelToContainerHandlerProps) => void;
   handleOnChangeModel: (newModel: Model) => void;
 }
 
@@ -64,21 +85,37 @@ export function DockProvider({
   children,
   initialModel,
   factory,
-  overflowX = DockingOverflow.VISIBLE,
-  overflowY = DockingOverflow.VISIBLE,
-  theme = DockingTheme.LIGHT,
-  dockZonethreshold,
-  splitterSize,
+  config: configInput,
   onModelChange,
+  availableWidgets,
+  onAddWidget,
+  renderEmptyContainer,
+  renderEmptyCanvas,
 }: DockProviderProps) {
   const [model, setModel] = useState<Model>(initialModel);
+  const [prevInitialModel, setPrevInitialModel] = useState<Model>(initialModel);
   const [activeDragEntity, setActiveDragEntity] =
     useState<ActiveDragEntity | null>(null);
   const [activeDropTargetEntity, setActiveDropTargetEntity] =
     useState<ActiveDropTargetEntity | null>(null);
+  const [activeResizeState, setActiveResizeState] =
+    useState<ActiveResizeState | null>(null);
   const [maximizedContainerId, setMaximizedContainerId] = useState<
     string | null
   >(null);
+
+  if (initialModel !== prevInitialModel) {
+    setPrevInitialModel(initialModel);
+    setModel(initialModel);
+  }
+
+  const config = useMemo<DockConfig>(() => {
+    return resolveDockConfig({
+      ...configInput
+    });
+  }, [
+    configInput,
+  ]);
 
   const toggleMaximizedContainer = useCallback(
     (containerId: string | null) => {
@@ -86,7 +123,15 @@ export function DockProvider({
         prevId === containerId ? null : containerId,
       );
     },
-    [setMaximizedContainerId],
+    [],
+  );
+
+  const handleOnChangeModel = useCallback(
+    (newModel: Model) => {
+      setModel(newModel);
+      onModelChange(newModel);
+    },
+    [onModelChange],
   );
 
   const handleOnCloseContainer = useCallback(
@@ -94,18 +139,10 @@ export function DockProvider({
       if (maximizedContainerId === containerId) {
         setMaximizedContainerId(null);
       }
-      const newModel = removeContainerFromModel(model, containerId);
-      setModel(newModel);
-      onModelChange(newModel);
+      const newModel = removeContainerFromModel(model, containerId, config);
+      handleOnChangeModel(newModel);
     },
-    [
-      maximizedContainerId,
-      model,
-      onModelChange,
-      setMaximizedContainerId,
-      setModel,
-      removeContainerFromModel,
-    ],
+    [config, handleOnChangeModel, maximizedContainerId, model],
   );
 
   const handleOnClosePanel = useCallback(
@@ -115,11 +152,14 @@ export function DockProvider({
         columnId,
         containerId,
         panelId,
+        {
+          removeEmptyContainer: config.behavior.removeEmptyContainerOnClose,
+          config,
+        },
       );
-      setModel(newModel);
-      onModelChange(newModel);
+      handleOnChangeModel(newModel);
     },
-    [model, onModelChange, setModel, removePanelFromModel],
+    [config, handleOnChangeModel, model],
   );
 
   const handleOnSelectPanel = useCallback(
@@ -130,27 +170,41 @@ export function DockProvider({
         containerId,
         panelId,
       );
-      setModel(newModel);
-      onModelChange(newModel);
+      handleOnChangeModel(newModel);
     },
-    [model, onModelChange, setModel, selectPanelInModel],
+    [handleOnChangeModel, model],
   );
 
-  const handleOnChangeModel = useCallback((newModel: Model) => {
-    setModel(newModel);
-    onModelChange(newModel);
-  }, [setModel, onModelChange])
+  const handleOnAddPanelToContainer = useCallback(
+    ({ columnId, containerId, panel }: AddPanelToContainerHandlerProps) => {
+      const resolvedPanel: ModelNodePanel = {
+        ...panel,
+        minWidth: panel.minWidth || config.constraints.defaultPanelMinWidth,
+        minHeight: panel.minHeight ?? config.constraints.defaultPanelMinHeight,
+        width: panel.width || config.constraints.defaultPanelWidth,
+      };
+      const newModel = addPanelToModel(
+        model,
+        resolvedPanel,
+        { columnId, containerId, zone: DockZone.Center },
+        config,
+      );
+      handleOnChangeModel(newModel);
+    },
+    [config, handleOnChangeModel, model],
+  );
 
-  const value = useMemo(
+  const value = useMemo<DockingContextValue>(
     () => ({
       model,
       factory,
-      overflowX,
-      overflowY,
-      theme,
+      config,
+      overflowX: config.overflowX,
+      overflowY: config.overflowY,
+      theme: config.theme,
+      dockZoneThreshold: config.zones.dockZoneThreshold,
+      splitterSize: config.splitterSize,
       onModelChange,
-      dockZonethreshold,
-      splitterSize,
       activeDragEntity,
       setActiveDragEntity,
       maximizedContainerId,
@@ -158,31 +212,37 @@ export function DockProvider({
       toggleMaximizedContainer,
       activeDropTargetEntity,
       setActiveDropTargetEntity,
+      activeResizeState,
+      setActiveResizeState,
+      availableWidgets,
+      onAddWidget,
+      renderEmptyContainer,
+      renderEmptyCanvas,
       handleOnCloseContainer,
       handleOnClosePanel,
       handleOnSelectPanel,
-      handleOnChangeModel
+      handleOnAddPanelToContainer,
+      handleOnChangeModel,
     }),
     [
       model,
       factory,
-      overflowX,
-      overflowY,
-      theme,
+      config,
       onModelChange,
-      dockZonethreshold,
-      splitterSize,
       activeDragEntity,
-      setActiveDragEntity,
       maximizedContainerId,
-      setMaximizedContainerId,
       toggleMaximizedContainer,
       activeDropTargetEntity,
-      setActiveDropTargetEntity,
+      activeResizeState,
+      availableWidgets,
+      onAddWidget,
+      renderEmptyContainer,
+      renderEmptyCanvas,
       handleOnCloseContainer,
       handleOnClosePanel,
       handleOnSelectPanel,
-      handleOnChangeModel
+      handleOnAddPanelToContainer,
+      handleOnChangeModel,
     ],
   );
 

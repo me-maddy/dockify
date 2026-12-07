@@ -1,16 +1,25 @@
-import React from "react";
-import { ModelNodeColumn, ModelNodeContainer } from "../types/model";
-import { useDocking } from "../hooks";
-import commonStyles from "../styles/Common.module.css";
+"use client";
+
+import React, { useCallback, useRef } from "react";
 import { useDroppable } from "@dnd-kit/core";
+import { ModelNode } from "../types/model";
+import { useDocking } from "../hooks";
+import styles from "../styles/DockContainer.module.css";
+import commonStyles from "../styles/Common.module.css";
 import { DockZone } from "../enums/dock";
+import {
+  ActiveDragEntityType,
+  ActiveDropTargetEntityType,
+} from "../enums/dragEntityType";
 import { DockDropOverlay } from "./DockDropOverlay";
 import DockTabStrip from "./DockTabStrip";
-import { ActiveDropTargetEntityType } from "../enums/dragEntityType";
+import EmptyContainerState from "./EmptyContainerState";
+import { ContainerResizeHandles } from "./ContainerResizeHandles";
+import { getNodeMinWidth } from "../utils/geometry";
 
 interface DockContainerViewProps {
-  column: ModelNodeColumn;
-  container: ModelNodeContainer;
+  column: ModelNode;
+  container: ModelNode;
   hasMaximizedContainer: boolean;
 }
 
@@ -19,56 +28,106 @@ const DockContainerView: React.FC<DockContainerViewProps> = ({
   container,
   hasMaximizedContainer,
 }) => {
-  const { maximizedContainerId, activeDropTargetEntity, factory } =
-    useDocking();
+  const {
+    maximizedContainerId,
+    activeDragEntity,
+    activeDropTargetEntity,
+    factory,
+    config,
+  } = useDocking();
+
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
   const isMaximized = maximizedContainerId === container.id;
-
-  if (hasMaximizedContainer && !isMaximized) {
-    return <div className={commonStyles.hidden} aria-hidden="true" />;
-  }
-
   const panels = container.panels || [];
-  const activePanelId = container.activePanelId || panels[0]?.id;
+  const isEmpty = panels.length === 0;
+  const activePanelId = container.activePanelId || panels[0]?.id || "";
+
   const { setNodeRef } = useDroppable({
     id: container.id,
     data: {
       type: ActiveDropTargetEntityType.CONTAINER,
       columnId: column.id,
-      containerId: container.id
+      containerId: container.id,
+      isEmpty,
     },
   });
 
+  const setCombinedRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      containerRef.current = node;
+      setNodeRef(node);
+    },
+    [setNodeRef],
+  );
+
+  if (hasMaximizedContainer && !isMaximized) {
+    return <div className={commonStyles.hidden} aria-hidden="true" />;
+  }
+
   const isThisContainerTarget =
     activeDropTargetEntity?.containerId === container.id;
+  const validation = isThisContainerTarget
+    ? activeDropTargetEntity?.validation
+    : undefined;
+  const isInvalidDrop = Boolean(
+    isThisContainerTarget && validation && !validation.isValid,
+  );
 
-  // Show quadrant drop overlay when target is this container (and not an intra-tab reorder)
+  const isDraggingSelfContainer =
+    activeDragEntity?.type === ActiveDragEntityType.CONTAINER &&
+    activeDragEntity.containerId === container.id;
+  const isDraggingSoleSelfPanel =
+    activeDragEntity?.type === ActiveDragEntityType.PANEL &&
+    activeDragEntity.containerId === container.id &&
+    panels.length <= 1;
+
+  const isIntraTabReorder =
+    isThisContainerTarget &&
+    activeDropTargetEntity?.zone === DockZone.Center &&
+    typeof activeDropTargetEntity.index === "number" &&
+    activeDragEntity?.containerId === container.id;
+
   const showDropOverlay =
     isThisContainerTarget &&
-    activeDropTargetEntity?.zone &&
-    (activeDropTargetEntity.zone !== DockZone.Center ||
-      typeof activeDropTargetEntity.index !== "number");
+    !isDraggingSelfContainer &&
+    !isDraggingSoleSelfPanel &&
+    (isInvalidDrop ||
+      (!isIntraTabReorder && Boolean(activeDropTargetEntity?.zone)));
+
+  const derivedMinWidth = getNodeMinWidth(container, config);
 
   const style: React.CSSProperties = isMaximized
-    ? { height: "100%", width: "100%", flex: 1 }
+    ? { height: "100%", width: "100%", flex: "1 1 0%" }
     : {
-        height: `${container.heightPercentage || 100}%`,
-        width: `${container.width}px`,
-        flexShrink: 0,
-        minWidth: container.minWidth ? `${container.minWidth}px` : undefined,
-        minHeight: container.minHeightPercentage
-          ? `${container.minHeightPercentage}%`
-          : undefined,
+        flex: `${container.sizePercentage ?? 100} 1 0%`,
+        minWidth: `${derivedMinWidth}px`,
+        minHeight: 0,
         maxWidth: container.maxWidth ? `${container.maxWidth}px` : undefined,
       };
 
   return (
-    <div ref={setNodeRef} className="dock-container" style={style}>
-      {/* Visual Dock Drop Overlay */}
-      {showDropOverlay && activeDropTargetEntity?.zone && (
-        <DockDropOverlay zone={activeDropTargetEntity.zone} />
+    <div
+      ref={setCombinedRef}
+      data-dockify-node-id={container.id}
+      className={`${styles.container} ${isInvalidDrop ? styles.invalidTarget : ""} ${
+        isDraggingSelfContainer ? styles.dragSource : ""
+      }`}
+      style={style}
+    >
+      <ContainerResizeHandles
+        containerId={container.id}
+        containerRef={containerRef}
+        disabled={isMaximized || Boolean(activeDragEntity)}
+      />
+
+      {showDropOverlay && (
+        <DockDropOverlay
+          zone={activeDropTargetEntity?.zone}
+          validation={validation}
+        />
       )}
 
-      {/* Header Strip with Draggable Tabs & Container Drag Handle */}
       <DockTabStrip
         panels={panels}
         activePanelId={activePanelId}
@@ -78,20 +137,26 @@ const DockContainerView: React.FC<DockContainerViewProps> = ({
         container={container}
       />
 
-      {/* Panel Body: DOM-preserving hidden tabs */}
-      <div className="dock-panel-body">
-        {panels.map((panel) => {
-          const isActive = panel.id === activePanelId;
+      <div className={styles.panelBody}>
+        {isEmpty ? (
+          <EmptyContainerState
+            columnId={column.id}
+            containerId={container.id}
+          />
+        ) : (
+          panels.map((panel) => {
+            const isActive = panel.id === activePanelId;
 
-          return (
-            <div
-              key={panel.id}
-              className={`${isActive ? "dock-panel-active" : "dock-panel-hidden"}`}
-            >
-              {factory(panel.component)}
-            </div>
-          );
-        })}
+            return (
+              <div
+                key={panel.id}
+                className={isActive ? styles.panelActive : styles.panelHidden}
+              >
+                {factory(panel.component)}
+              </div>
+            );
+          })
+        )}
       </div>
     </div>
   );

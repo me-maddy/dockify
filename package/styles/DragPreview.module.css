@@ -7,49 +7,89 @@
 }
 
 .panelPreview {
-  transform: scale(1.05);
-  border: 1px solid var(--primaryVar1, #6366f1);
-  border-radius: 0.25rem;
-  background: #fff;
-  padding: 0.375rem 0.75rem;
-  opacity: 0.9;
-  box-shadow: 0 25px 50px -12px rgb(0 0 0 / 25%);
+  --dockify-preview-bg: #ffffff;
+  --dockify-preview-border: #2563eb;
+  --dockify-preview-text: #0f172a;
+  --dockify-preview-accent: #2563eb;
+
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--dockify-preview-border);
+  border-radius: 8px;
+  background: var(--dockify-preview-bg);
+  padding: 6px 12px;
+  color: var(--dockify-preview-text);
+  box-shadow: 0 16px 32px -8px rgb(15 23 42 / 24%), 0 6px 12px -4px rgb(15 23 42 / 10%);
+}
+
+.panelPreview[data-theme="dark"] {
+  --dockify-preview-bg: #1e293b;
+  --dockify-preview-border: #3b82f6;
+  --dockify-preview-text: #f1f5f9;
+  --dockify-preview-accent: #3b82f6;
+}
+
+.panelDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: var(--dockify-preview-accent);
+  box-shadow: 0 0 0 3px rgb(37 99 235 / 18%);
 }
 
 .panelTitle {
-  color: var(--primaryVar1, #6366f1);
-  font-size: 0.75rem;
+  font-size: 12px;
   font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 .containerPreview {
+  --dockify-preview-bg: #ffffff;
+  --dockify-preview-muted: #f8fafc;
+  --dockify-preview-border: #dce3ec;
+  --dockify-preview-accent: #2563eb;
+  --dockify-preview-text: #0f172a;
+  --dockify-preview-text-muted: #64748b;
+
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 2px solid var(--primaryVar1, #6366f1);
-  border-radius: 0.5rem;
-  background: #fff;
-  opacity: 0.95;
+  border: 1.5px solid var(--dockify-preview-accent);
+  border-radius: 10px;
+  background: var(--dockify-preview-bg);
+  opacity: 0.96;
   pointer-events: none;
-  transform: scale(0.98);
-  transition: transform 75ms;
-  box-shadow: 0 25px 50px -12px rgb(0 0 0 / 25%);
+  transform: scale(0.97);
+  transition: transform 80ms ease-out;
+  box-shadow: 0 24px 48px -12px rgb(15 23 42 / 28%), 0 10px 20px -8px rgb(15 23 42 / 14%);
+}
+
+.containerPreview[data-theme="dark"] {
+  --dockify-preview-bg: #111827;
+  --dockify-preview-muted: #0f172a;
+  --dockify-preview-border: #1e293b;
+  --dockify-preview-accent: #3b82f6;
+  --dockify-preview-text: #f1f5f9;
+  --dockify-preview-text-muted: #94a3b8;
 }
 
 .tabStrip {
   display: flex;
+  min-height: 32px;
+  max-height: 32px;
   align-items: center;
-  gap: 0.375rem;
-  border-bottom: 1px solid #e2e8f0;
-  background: #f1f5f9;
-  padding: 0.25rem 0.5rem;
+  gap: 6px;
+  border-bottom: 1px solid var(--dockify-preview-border);
+  background: var(--dockify-preview-muted);
+  padding: 0 8px;
 }
 
 .grip {
   display: flex;
   align-items: center;
-  margin-right: 0.25rem;
-  color: #94a3b8;
+  margin-right: 2px;
+  color: var(--dockify-preview-text-muted);
 }
 
 .grip svg {
@@ -60,29 +100,29 @@
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 0.25rem;
+  gap: 4px;
   overflow: hidden;
 }
 
 .tab {
   display: flex;
   align-items: center;
-  gap: 0.375rem;
-  border-radius: 0.25rem 0.25rem 0 0;
-  padding: 0.25rem 0.625rem;
-  font-size: 0.75rem;
+  gap: 6px;
+  border-radius: 5px 5px 0 0;
+  padding: 4px 10px;
+  font-size: 11px;
 }
 
 .activeTab {
-  border-bottom: 2px solid var(--primaryVar1, #6366f1);
-  background: #fff;
-  color: var(--primaryVar1, #6366f1);
+  border-bottom: 2px solid var(--dockify-preview-accent);
+  background: var(--dockify-preview-bg);
+  color: var(--dockify-preview-text);
   font-weight: 600;
 }
 
 .inactiveTab {
-  color: #64748b;
-  opacity: 0.7;
+  color: var(--dockify-preview-text-muted);
+  opacity: 0.75;
 }
 
 .tabTitle {
@@ -96,18 +136,17 @@
 .tabActions {
   display: flex;
   align-items: center;
-  gap: 0.25rem;
-  padding-right: 0.25rem;
-  color: #94a3b8;
+  gap: 4px;
+  padding-right: 2px;
 }
 
 .tabCount {
-  border-radius: 0.25rem;
-  background: #e2e8f0;
-  padding: 0.125rem 0.375rem;
-  color: #475569;
+  border-radius: 9999px;
+  background: var(--dockify-preview-border);
+  padding: 2px 7px;
+  color: var(--dockify-preview-text-muted);
   font-size: 10px;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .previewBody {
@@ -116,7 +155,7 @@
   flex: 1;
   flex-direction: column;
   overflow: hidden;
-  background: #fff;
+  background: var(--dockify-preview-bg);
 }
 
 .panelContent {
@@ -131,6 +170,16 @@
 .contentTint {
   position: absolute;
   inset: 0;
-  background: rgb(59 130 246 / 5%);
+  background: rgb(37 99 235 / 4%);
   pointer-events: none;
+}
+
+.emptyPreviewHint {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  color: var(--dockify-preview-text-muted);
+  font-size: 11.5px;
+  font-weight: 500;
 }

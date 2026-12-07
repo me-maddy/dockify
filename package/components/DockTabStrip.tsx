@@ -1,14 +1,17 @@
+"use client";
+
 import React, { useCallback } from "react";
-import { ModelNodeContainer, ModelNodePanel } from "../types/model";
+import { useDraggable, useDroppable } from "@dnd-kit/core";
+import { ModelNode, ModelNodePanel } from "../types/model";
 import { useDocking } from "../hooks";
 import { DockZone } from "../enums/dock";
 import {
   ActiveDragEntityType,
   ActiveDropTargetEntityType,
 } from "../enums/dragEntityType";
-import { useDraggable, useDroppable } from "@dnd-kit/core";
 import styles from "../styles/DockTabStrip.module.css";
 import { ActiveDragEntity } from "../types/docking";
+import { DraggableTab } from "./DraggableTab";
 
 interface DockTabStripProps {
   panels: ModelNodePanel[];
@@ -16,7 +19,7 @@ interface DockTabStripProps {
   columnId: string;
   containerId: string;
   isMaximized: boolean;
-  container: ModelNodeContainer;
+  container: ModelNode;
 }
 
 const DockTabStrip: React.FC<DockTabStripProps> = ({
@@ -32,9 +35,12 @@ const DockTabStrip: React.FC<DockTabStripProps> = ({
     toggleMaximizedContainer,
     handleOnCloseContainer,
   } = useDocking();
+
   const isTargetContainer =
     activeDropTargetEntity?.containerId === containerId &&
-    activeDropTargetEntity?.zone === DockZone.Center;
+    activeDropTargetEntity?.zone === DockZone.Center &&
+    activeDropTargetEntity?.validation?.isValid !== false;
+
   const targetIdx = isTargetContainer
     ? activeDropTargetEntity.type === ActiveDropTargetEntityType.TABSET
       ? panels.length
@@ -52,7 +58,7 @@ const DockTabStrip: React.FC<DockTabStripProps> = ({
       type: ActiveDragEntityType.CONTAINER,
       containerId,
       columnId,
-      container: container,
+      container,
     } satisfies ActiveDragEntity,
   });
 
@@ -96,33 +102,41 @@ const DockTabStrip: React.FC<DockTabStripProps> = ({
             viewBox="0 0 16 16"
             aria-hidden="true"
           >
-            <circle cx="5" cy="3" r="1" />
-            <circle cx="11" cy="3" r="1" />
-            <circle cx="5" cy="8" r="1" />
-            <circle cx="11" cy="8" r="1" />
-            <circle cx="5" cy="13" r="1" />
-            <circle cx="11" cy="13" r="1" />
+            <circle cx="5.2" cy="3.5" r="1.1" />
+            <circle cx="10.8" cy="3.5" r="1.1" />
+            <circle cx="5.2" cy="8" r="1.1" />
+            <circle cx="10.8" cy="8" r="1.1" />
+            <circle cx="5.2" cy="12.5" r="1.1" />
+            <circle cx="10.8" cy="12.5" r="1.1" />
           </svg>
         </button>
       </div>
-      <div className={styles.tabsScroller}>
-        {panels.map((panel, idx) => {
-          const isSelected = panel.id === activePanelId;
-          const isDropIndicatorBefore = targetIdx === idx;
-          const isDropIndicatorAfter =
-            targetIdx === idx + 1 && idx === panels.length - 1;
 
-          return (
-            <div
-              key={panel.id}
-              className={`${styles.tab} ${isSelected ? styles.selectedTab : ""} ${
-                isDropIndicatorBefore ? styles.dropBefore : ""
-              } ${isDropIndicatorAfter ? styles.dropAfter : ""}`}
-            >
-              {panel.title}
-            </div>
-          );
-        })}
+      <div className={styles.tabsScroller}>
+        {panels.length === 0 ? (
+          <span className={styles.emptySlotBadge}>Empty Slot</span>
+        ) : (
+          panels.map((panel, idx) => {
+            const isSelected = panel.id === activePanelId;
+            const isDropIndicatorBefore = targetIdx === idx;
+            const isDropIndicatorAfter =
+              targetIdx === idx + 1 && idx === panels.length - 1;
+
+            return (
+              <DraggableTab
+                key={panel.id}
+                panel={panel}
+                index={idx}
+                columnId={columnId}
+                containerId={containerId}
+                isSelected={isSelected}
+                isDropIndicatorBefore={isDropIndicatorBefore}
+                isDropIndicatorAfter={isDropIndicatorAfter}
+              />
+            );
+          })
+        )}
+
         {/* Empty space filler for container dragging */}
         <div
           className={styles.emptyDragSpace}
@@ -131,6 +145,9 @@ const DockTabStrip: React.FC<DockTabStripProps> = ({
           {...containerDragListeners}
         />
       </div>
+
+      <div className={styles.actionsDivider} aria-hidden="true" />
+
       {/* Container action buttons */}
       <div
         className={styles.actions}
@@ -139,7 +156,7 @@ const DockTabStrip: React.FC<DockTabStripProps> = ({
         {toggleMaximizedContainer && (
           <button
             type="button"
-            className={styles.actionButton}
+            className={`${styles.actionButton} ${isMaximized ? styles.actionButtonActive : ""}`}
             onClick={(e) => {
               e.stopPropagation();
               toggleMaximizedContainer(containerId);
@@ -160,7 +177,7 @@ const DockTabStrip: React.FC<DockTabStripProps> = ({
                 viewBox="0 0 16 16"
                 aria-hidden="true"
               >
-                <path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" />
+                <path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" />
               </svg>
             )}
           </button>
@@ -168,7 +185,7 @@ const DockTabStrip: React.FC<DockTabStripProps> = ({
         {handleOnCloseContainer && (
           <button
             type="button"
-            className={styles.actionButton}
+            className={`${styles.actionButton} ${styles.closeContainerButton}`}
             onClick={(e) => {
               e.stopPropagation();
               handleOnCloseContainer(containerId);

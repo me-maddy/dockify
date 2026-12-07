@@ -1,32 +1,41 @@
-interface ModelNode {
-    id: string,
-    minWidth: number,
-    width: number,
+import React from "react";
+import { DockDirection, DockNodeType } from "../enums/model";
+
+export interface ModelNodePanel<TData = unknown> {
+  id: string;
+  title: string;
+  component: string;
+  width: number;
+  minWidth: number;
+  minHeight?: number;
+  maxWidth?: number;
+  maxHeight?: number;
+  heightPercentage?: number;
+  minHeightPercentage?: number;
+  closable: boolean;
+  data?: TData;
+  renderTitle?: React.ReactNode;
 }
 
-export interface ModelNodePanel<TData = any> extends ModelNode {
-    title: string;
-    maxWidth?: number;
-    minHeightPercentage?: number;
-    heightPercentage?: number;
-    closable: boolean;
-    data?: TData;
-    component: string;
-    renderTitle?: React.ReactNode;
-}
-
-export interface ModelNodeContainer extends ModelNode {
-    panels: ModelNodePanel[];
-    activePanelId: string;
-    maxWidth?: number;
-    minHeightPercentage?: number;
-    heightPercentage?: number;
-}
-
-export interface ModelNodeColumn extends ModelNode {
-    containers: ModelNodeContainer[]
+/**
+ * Unified recursive node interface representing columns, nested split groups (row/column),
+ * and leaf containers holding panels.
+ */
+export interface ModelNode {
+  id: string;
+  type: DockNodeType;
+  minWidth: number;
+  width: number;
+  direction?: DockDirection;
+  minHeight?: number;
+  maxWidth?: number;
+  maxHeight?: number;
+  sizePercentage?: number;
+  children?: ModelNode[];
+  panels?: ModelNodePanel[];
+  activePanelId?: string;
 }
 
 export interface Model {
-    columns: ModelNodeColumn[]
+  columns: ModelNode[];
 }

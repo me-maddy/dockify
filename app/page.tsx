@@ -1,69 +1,246 @@
-import Image from "next/image";
+"use client";
+
+import { useCallback, useState } from "react";
+import {
+  DockCanvas,
+  DockDirection,
+  DockingTheme,
+  DockNodeType,
+  DockProvider,
+  DockWidgetTemplate,
+  Model,
+} from "../package/index";
+
+const starterModel: Model = {
+  columns: [
+    {
+      id: "column-left",
+      type: DockNodeType.GROUP,
+      direction: DockDirection.COLUMN,
+      width: 580,
+      minWidth: 380,
+      children: [
+        {
+          id: "container-workspace",
+          type: DockNodeType.CONTAINER,
+          width: 580,
+          minWidth: 380,
+          sizePercentage: 100,
+          activePanelId: "panel-ladder",
+          panels: [
+            {
+              id: "panel-ladder",
+              title: "DOM Ladder (380–720 × 240–520)",
+              component: "ladder",
+              width: 580,
+              minWidth: 380,
+              maxWidth: 720,
+              minHeight: 240,
+              maxHeight: 520,
+              closable: true,
+            },
+            {
+              id: "panel-activity",
+              title: "Activity (min 240×160)",
+              component: "activity",
+              width: 580,
+              minWidth: 240,
+              minHeight: 160,
+              closable: true,
+            },
+          ],
+        },
+      ],
+    },
+    {
+      id: "column-details",
+      type: DockNodeType.GROUP,
+      direction: DockDirection.COLUMN,
+      width: 520,
+      minWidth: 240,
+      children: [
+        {
+          id: "container-details",
+          type: DockNodeType.CONTAINER,
+          width: 520,
+          minWidth: 240,
+          sizePercentage: 50,
+          activePanelId: "panel-details",
+          panels: [
+            {
+              id: "panel-details",
+              title: "Details (240–680 × 160–460)",
+              component: "details",
+              width: 520,
+              minWidth: 240,
+              maxWidth: 680,
+              minHeight: 160,
+              maxHeight: 460,
+              closable: true,
+            },
+          ],
+        },
+        {
+          id: "container-positions",
+          type: DockNodeType.CONTAINER,
+          width: 520,
+          minWidth: 240,
+          sizePercentage: 50,
+          activePanelId: "panel-positions",
+          panels: [
+            {
+              id: "panel-positions",
+              title: "Positions (min 240×160)",
+              component: "positions",
+              width: 520,
+              minWidth: 240,
+              minHeight: 160,
+              closable: true,
+            },
+          ],
+        },
+      ],
+    },
+  ],
+};
+
+const availableWidgets: DockWidgetTemplate[] = [
+  {
+    id: "widget-ladder",
+    title: "DOM Ladder",
+    component: "ladder",
+    description: "Order ladder & depth",
+    width: 480,
+    minWidth: 380,
+    minHeight: 260,
+  },
+  {
+    id: "widget-activity",
+    title: "Activity Feed",
+    component: "activity",
+    description: "Recent fills & events",
+    width: 360,
+    minWidth: 240,
+    minHeight: 160,
+  },
+  {
+    id: "widget-details",
+    title: "Contract Inspector",
+    component: "details",
+    description: "Greeks & contract specs",
+    width: 340,
+    minWidth: 240,
+    minHeight: 160,
+  },
+];
+
+function DemoPanel({ kind }: { kind: string }) {
+  const content = {
+    ladder: {
+      eyebrow: "EXECUTION · MIN 380×260",
+      title: "DOM Ladder",
+      copy: "Try dragging this tab onto Left/Right of the 520px right column to see the 50/50 constraint alert, or drag Activity onto Details Left/Right to create an inline row split.",
+    },
+    activity: {
+      eyebrow: "RECENT ACTIVITY · MIN 240×160",
+      title: "Everything in one place",
+      copy: "Drag onto the Left/Right of Details (520px wide) to split ONLY Details into a side-by-side row while Positions stays stacked below.",
+    },
+    details: {
+      eyebrow: "INSPECTOR · MIN 240×160",
+      title: "Drop zones respond to position",
+      copy: "Top/Bottom splits vertically. Left/Right creates an inline row split inside the column. Drag to the canvas start/end rails for a new column.",
+    },
+    positions: {
+      eyebrow: "PORTFOLIO · MIN 240×160",
+      title: "Live Positions",
+      copy: "Drag this sole tab out to see the empty container state with the 'Add a widget' card picker.",
+    },
+  }[kind] ?? {
+    eyebrow: "WIDGET",
+    title: kind,
+    copy: "This panel was rendered by the demo factory.",
+  };
+
+  return (
+    <div className="demo-panel">
+      <span>{content.eyebrow}</span>
+      <h2>{content.title}</h2>
+      <p>{content.copy}</p>
+    </div>
+  );
+}
 
 export default function Home() {
+  const [model, setModel] = useState<Model>(starterModel);
+  const [theme, setTheme] = useState<DockingTheme>(DockingTheme.LIGHT);
+
+  const factory = useCallback(
+    (component: string) => <DemoPanel kind={component} />,
+    [],
+  );
+
+  const isDark = theme === DockingTheme.DARK;
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <main className="demo-page" data-demo-theme={theme}>
+      <header className="demo-toolbar">
+        <div className="demo-brand">
+          <span className="demo-badge">Dockify</span>
+          <span className="demo-hint">
+            Drag tabs or container handles to dock, split rows/columns, or test 50/50 size alerts
+          </span>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+        <div className="demo-actions">
+          <button
+            type="button"
+            className="demo-btn"
+            onClick={() =>
+              setTheme((prev) =>
+                prev === DockingTheme.LIGHT
+                  ? DockingTheme.DARK
+                  : DockingTheme.LIGHT,
+              )
+            }
           >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+            {isDark ? "Light Mode" : "Dark Mode"}
+          </button>
+          <button
+            type="button"
+            className="demo-btn"
+            onClick={() => setModel(starterModel)}
           >
-            Documentation
-          </a>
+            Reset Layout
+          </button>
         </div>
-      </main>
-    </div>
+      </header>
+
+      <div className="demo-workspace">
+        <DockProvider
+          initialModel={model}
+          factory={factory}
+          onModelChange={setModel}
+          availableWidgets={availableWidgets}
+          config={{
+            theme,
+            splitterSize: 6,
+            zones: {
+              dockZoneThreshold: 0.25,
+              enableCanvasStart: true,
+              enableCanvasEnd: true,
+            },
+            resize: {
+              enableResize: true,
+              edgeHitSize: 5,
+              cornerHitSize: 10,
+              showResizeDimensions: true,
+              liveResize: true,
+            },
+          }}
+        >
+          <DockCanvas />
+        </DockProvider>
+      </div>
+    </main>
   );
 }

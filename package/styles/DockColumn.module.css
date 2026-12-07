@@ -1,0 +1,17 @@
+.column {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  flex-shrink: 0;
+  overflow: visible;
+}
+
+.group {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  gap: var(--dockify-gutter, 8px);
+  overflow: visible;
+}

@@ -1,52 +1,60 @@
+"use client";
+
 import { DragOverlay } from "@dnd-kit/core";
 import React, { useCallback } from "react";
 import { useDocking } from "../hooks";
 import { ActiveDragEntityType } from "../enums/dragEntityType";
-import { DEFAULT_CONTAINER_MIN_WIDTH } from "../config/contants";
 import styles from "../styles/DragPreview.module.css";
 
 const DragPreview: React.FC = () => {
-  const { activeDragEntity, factory } = useDocking();
+  const { activeDragEntity, factory, config } = useDocking();
 
   const renderEntity = useCallback(() => {
     if (!activeDragEntity) return null;
+
     if (activeDragEntity.type === ActiveDragEntityType.PANEL) {
+      const panel = activeDragEntity.panel;
       return (
-        <div className={styles.panelPreview}>
+        <div className={styles.panelPreview} data-theme={config.theme}>
+          <span className={styles.panelDot} aria-hidden="true" />
           <span className={styles.panelTitle}>
-            {activeDragEntity?.panel?.title || "Panel"}
+            {panel?.title || "Panel"}
           </span>
         </div>
       );
     }
+
     if (activeDragEntity.type === ActiveDragEntityType.CONTAINER) {
+      const container = activeDragEntity.container;
+      const previewWidth = Math.min(
+        container?.width || config.constraints.defaultContainerMinWidth,
+        config.drag.maxPreviewWidth,
+      );
+
       return (
         <div
           className={styles.containerPreview}
+          data-theme={config.theme}
           style={{
-            width:
-              activeDragEntity?.container?.width || DEFAULT_CONTAINER_MIN_WIDTH,
-            height: `${activeDragEntity?.container?.heightPercentage || 100}%`,
+            width: previewWidth,
+            height: config.drag.previewHeight,
           }}
         >
-          {/* Container Header Bar */}
           <div className={styles.tabStrip}>
             <div className={styles.grip} aria-hidden="true">
-              <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor">
-                <circle cx="5" cy="3" r="1" />
-                <circle cx="11" cy="3" r="1" />
-                <circle cx="5" cy="8" r="1" />
-                <circle cx="11" cy="8" r="1" />
-                <circle cx="5" cy="13" r="1" />
-                <circle cx="11" cy="13" r="1" />
+              <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor">
+                <circle cx="5" cy="3.5" r="1.1" />
+                <circle cx="11" cy="3.5" r="1.1" />
+                <circle cx="5" cy="8" r="1.1" />
+                <circle cx="11" cy="8" r="1.1" />
+                <circle cx="5" cy="12.5" r="1.1" />
+                <circle cx="11" cy="12.5" r="1.1" />
               </svg>
             </div>
             <div className={styles.tabs}>
-              {activeDragEntity?.container?.panels.map((p) => {
+              {(container?.panels || []).map((p) => {
                 const isSel =
-                  p.id ===
-                  (activeDragEntity?.container?.activePanelId ||
-                    activeDragEntity?.container?.panels[0]?.id);
+                  p.id === (container?.activePanelId || container?.panels?.[0]?.id);
                 return (
                   <div
                     key={p.id}
@@ -59,23 +67,24 @@ const DragPreview: React.FC = () => {
             </div>
             <div className={styles.tabActions}>
               <div className={styles.tabCount}>
-                {activeDragEntity?.container?.panels.length}{" "}
-                {activeDragEntity?.container?.panels.length === 1
-                  ? "tab"
-                  : "tabs"}
+                {container?.panels?.length ?? 0}{" "}
+                {(container?.panels?.length ?? 0) === 1 ? "tab" : "tabs"}
               </div>
             </div>
           </div>
 
-          {/* Container Body Preview: live render of active panel */}
           <div className={styles.previewBody}>
             {(() => {
-              const activePanel = 
-                activeDragEntity?.container?.panels.find(
-                  (p) => p.id === activeDragEntity?.container?.activePanelId
-                ) || activeDragEntity?.container?.panels[0];
+              const activePanel =
+                (container?.panels || []).find(
+                  (p) => p.id === container?.activePanelId,
+                ) || container?.panels?.[0];
 
-              if (!activePanel || !activePanel.component) return null;
+              if (!activePanel || !activePanel.component) {
+                return (
+                  <div className={styles.emptyPreviewHint}>Empty container</div>
+                );
+              }
 
               return (
                 <div className={styles.panelContent}>
@@ -88,7 +97,9 @@ const DragPreview: React.FC = () => {
         </div>
       );
     }
-  }, [activeDragEntity]);
+
+    return null;
+  }, [activeDragEntity, config, factory]);
 
   return (
     <DragOverlay

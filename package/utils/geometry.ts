@@ -1,97 +1,305 @@
-import { DEFAULT_COLUMN_MIN_WIDTH, DEFAULT_CONTAINER_MIN_WIDTH, DEFAULT_PANEL_MIN_WIDTH, DEFAULT_SPLITTER_SIZE } from "../config/contants";
-import { Model, ModelNodeColumn } from "../types/model";
+import { DEFAULT_DOCK_CONFIG } from "../config/defaults";
+import { DockDirection, DockNodeType } from "../enums/model";
+import { DockConfig } from "../types/config";
+import { Model, ModelNode, ModelNodePanel } from "../types/model";
 
 /**
- * Computes the preferred/comfortable width of a column based on its panels.
+ * Returns a panel's constant minimum width from its config (or configured default).
  */
-export function getColumnActualWidth(column: ModelNodeColumn): number {
-    if (!column || !column.containers || column.containers.length === 0) {
-        return column.width || DEFAULT_COLUMN_MIN_WIDTH;
-    }
-
-    let maxPanelWidth = 0;
-    for (const container of column.containers) {
-        const containerWidth = container.width || 0;
-        if (containerWidth > maxPanelWidth) {
-            maxPanelWidth = containerWidth;
-        }
-        for (const panel of container.panels) {
-            const pref = panel.width || DEFAULT_PANEL_MIN_WIDTH;
-            if (pref > maxPanelWidth) {
-                maxPanelWidth = pref;
-            }
-        }
-    }
-
-    // If column already has an explicitly assigned width greater than minimum, respect it
-    if (column.width && column.width > DEFAULT_COLUMN_MIN_WIDTH) {
-        return Math.max(column.width, maxPanelWidth);
-    }
-
-    return maxPanelWidth || DEFAULT_PANEL_MIN_WIDTH;
+export function getPanelMinWidth(
+  panel: ModelNodePanel,
+  config: DockConfig = DEFAULT_DOCK_CONFIG,
+): number {
+  return panel.minWidth > 0
+    ? panel.minWidth
+    : config.constraints.defaultPanelMinWidth;
 }
 
 /**
- * Computes the absolute minimum functional width constraint of a column.
+ * Returns a panel's constant minimum height in px from its config (or configured default).
  */
-export function getColumnMinWidth(column: ModelNodeColumn): number {
-    if (!column) return DEFAULT_COLUMN_MIN_WIDTH;
-
-    let maxPanelMin = column.minWidth || 0;
-    if (column.containers) {
-        for (const container of column.containers) {
-            const cMin = container.minWidth || 0;
-            if (cMin > maxPanelMin) {
-                maxPanelMin = cMin;
-            }
-            for (const panel of container.panels) {
-                const pMin = panel.minWidth || DEFAULT_PANEL_MIN_WIDTH;
-                if (pMin > maxPanelMin) {
-                    maxPanelMin = pMin;
-                }
-            }
-        }
-    }
-
-    return Math.max(maxPanelMin, DEFAULT_COLUMN_MIN_WIDTH);
+export function getPanelMinHeight(
+  panel: ModelNodePanel,
+  config: DockConfig = DEFAULT_DOCK_CONFIG,
+): number {
+  return panel.minHeight && panel.minHeight > 0
+    ? panel.minHeight
+    : config.constraints.defaultPanelMinHeight;
 }
 
 /**
- * Calculates the absolute minimum total width below which columns would be crushed.
+ * Recursively derives a node's minimum width:
+ * - Container: max of its panels' minWidth (or default if empty)
+ * - Row group: sum of children's minWidth + gutters
+ * - Column group: max of children's minWidth
+ */
+export function getNodeMinWidth(
+  node: ModelNode,
+  config: DockConfig = DEFAULT_DOCK_CONFIG,
+): number {
+  if (node.type === DockNodeType.CONTAINER) {
+    const panels = node.panels || [];
+    if (panels.length === 0) {
+      return node.minWidth > 0
+        ? node.minWidth
+        : config.constraints.defaultContainerMinWidth;
+    }
+
+    let maxPanelMin = 0;
+    for (const panel of panels) {
+      const pMin = getPanelMinWidth(panel, config);
+      if (pMin > maxPanelMin) {
+        maxPanelMin = pMin;
+      }
+    }
+    return maxPanelMin || config.constraints.defaultContainerMinWidth;
+  }
+
+  const children = node.children || [];
+  if (children.length === 0) {
+    return node.minWidth > 0
+      ? node.minWidth
+      : config.constraints.defaultColumnMinWidth;
+  }
+
+  if (node.direction === DockDirection.ROW) {
+    const gutterTotal = Math.max(0, children.length - 1) * config.splitterSize;
+    let sumMin = 0;
+    for (const child of children) {
+      sumMin += getNodeMinWidth(child, config);
+    }
+    return sumMin + gutterTotal;
+  }
+
+  let maxChildMin = 0;
+  for (const child of children) {
+    const cMin = getNodeMinWidth(child, config);
+    if (cMin > maxChildMin) {
+      maxChildMin = cMin;
+    }
+  }
+  return maxChildMin || config.constraints.defaultColumnMinWidth;
+}
+
+/**
+ * Recursively derives a node's maximum width (undefined when unconstrained).
+ */
+export function getNodeMaxWidth(
+  node: ModelNode,
+  config: DockConfig = DEFAULT_DOCK_CONFIG,
+): number | undefined {
+  if (node.type === DockNodeType.CONTAINER) {
+    const panels = node.panels || [];
+    if (panels.length === 0) {
+      return node.maxWidth && node.maxWidth > 0 ? node.maxWidth : undefined;
+    }
+
+    let tightestMax: number | undefined;
+    for (const panel of panels) {
+      if (panel.maxWidth && panel.maxWidth > 0) {
+        tightestMax =
+          tightestMax === undefined
+            ? panel.maxWidth
+            : Math.min(tightestMax, panel.maxWidth);
+      }
+    }
+    return tightestMax;
+  }
+
+  const children = node.children || [];
+  if (children.length === 0) {
+    return node.maxWidth && node.maxWidth > 0 ? node.maxWidth : undefined;
+  }
+
+  if (node.direction === DockDirection.ROW) {
+    const gutterTotal = Math.max(0, children.length - 1) * config.splitterSize;
+    let sumMax = 0;
+    for (const child of children) {
+      const cMax = getNodeMaxWidth(child, config);
+      if (cMax === undefined) return undefined;
+      sumMax += cMax;
+    }
+    return sumMax + gutterTotal;
+  }
+
+  let tightestMax: number | undefined;
+  for (const child of children) {
+    const cMax = getNodeMaxWidth(child, config);
+    if (cMax !== undefined) {
+      tightestMax =
+        tightestMax === undefined ? cMax : Math.min(tightestMax, cMax);
+    }
+  }
+  return tightestMax;
+}
+
+/**
+ * Recursively derives a node's minimum height in px:
+ * - Container: max of its panels' minHeight (or default if empty)
+ * - Column group: sum of children's minHeight + gutters
+ * - Row group: max of children's minHeight
+ */
+export function getNodeMinHeight(
+  node: ModelNode,
+  config: DockConfig = DEFAULT_DOCK_CONFIG,
+): number {
+  if (node.type === DockNodeType.CONTAINER) {
+    const panels = node.panels || [];
+    if (panels.length === 0) {
+      return node.minHeight && node.minHeight > 0
+        ? node.minHeight
+        : config.constraints.defaultContainerMinHeight;
+    }
+
+    let maxPanelMinHeight = 0;
+    for (const panel of panels) {
+      const pMinH = getPanelMinHeight(panel, config);
+      if (pMinH > maxPanelMinHeight) {
+        maxPanelMinHeight = pMinH;
+      }
+    }
+    return maxPanelMinHeight || config.constraints.defaultContainerMinHeight;
+  }
+
+  const children = node.children || [];
+  if (children.length === 0) {
+    return node.minHeight && node.minHeight > 0
+      ? node.minHeight
+      : config.constraints.defaultContainerMinHeight;
+  }
+
+  if (node.direction === DockDirection.ROW) {
+    let maxChildMinH = 0;
+    for (const child of children) {
+      const cMinH = getNodeMinHeight(child, config);
+      if (cMinH > maxChildMinH) {
+        maxChildMinH = cMinH;
+      }
+    }
+    return maxChildMinH || config.constraints.defaultContainerMinHeight;
+  }
+
+  const gutterTotal = Math.max(0, children.length - 1) * config.splitterSize;
+  let sumMinH = 0;
+  for (const child of children) {
+    sumMinH += getNodeMinHeight(child, config);
+  }
+  return sumMinH + gutterTotal;
+}
+
+/**
+ * Recursively derives a node's maximum height in px (undefined when unconstrained).
+ */
+export function getNodeMaxHeight(
+  node: ModelNode,
+  config: DockConfig = DEFAULT_DOCK_CONFIG,
+): number | undefined {
+  if (node.type === DockNodeType.CONTAINER) {
+    const panels = node.panels || [];
+    if (panels.length === 0) {
+      return node.maxHeight && node.maxHeight > 0 ? node.maxHeight : undefined;
+    }
+
+    let tightestMax: number | undefined;
+    for (const panel of panels) {
+      if (panel.maxHeight && panel.maxHeight > 0) {
+        tightestMax =
+          tightestMax === undefined
+            ? panel.maxHeight
+            : Math.min(tightestMax, panel.maxHeight);
+      }
+    }
+    return tightestMax;
+  }
+
+  const children = node.children || [];
+  if (children.length === 0) {
+    return node.maxHeight && node.maxHeight > 0 ? node.maxHeight : undefined;
+  }
+
+  if (node.direction === DockDirection.ROW) {
+    let tightestMax: number | undefined;
+    for (const child of children) {
+      const cMax = getNodeMaxHeight(child, config);
+      if (cMax !== undefined) {
+        tightestMax =
+          tightestMax === undefined ? cMax : Math.min(tightestMax, cMax);
+      }
+    }
+    return tightestMax;
+  }
+
+  const gutterTotal = Math.max(0, children.length - 1) * config.splitterSize;
+  let sumMax = 0;
+  for (const child of children) {
+    const cMax = getNodeMaxHeight(child, config);
+    if (cMax === undefined) return undefined;
+    sumMax += cMax;
+  }
+  return sumMax + gutterTotal;
+}
+
+/**
+ * Computes the effective pixel width of a top-level column, respecting derived minWidth & maxWidth.
+ */
+export function getColumnActualWidth(
+  column: ModelNode,
+  config: DockConfig = DEFAULT_DOCK_CONFIG,
+): number {
+  const derivedMin = getNodeMinWidth(column, config);
+  const derivedMax = getNodeMaxWidth(column, config);
+  const targetWidth =
+    column.width && column.width > 0
+      ? column.width
+      : config.constraints.defaultPanelWidth;
+
+  let clamped = Math.max(targetWidth, derivedMin);
+  if (derivedMax !== undefined) {
+    clamped = Math.min(clamped, Math.max(derivedMin, derivedMax));
+  }
+  return clamped;
+}
+
+/**
+ * Calculates the total minimum width across all top-level columns and gutters.
  */
 export function calculateCanvasMinWidth(
-    model: Model,
-    splitterSize: number = DEFAULT_SPLITTER_SIZE,
+  model: Model,
+  splitterSize?: number,
+  config: DockConfig = DEFAULT_DOCK_CONFIG,
 ): number {
-    if (!model || !model.columns || model.columns.length === 0) {
-        return 0;
-    }
+  if (!model?.columns || model.columns.length === 0) {
+    return 0;
+  }
 
-    let total = 0;
-    for (const col of model.columns) {
-        total += getColumnMinWidth(col);
-    }
+  const gap = splitterSize ?? config.splitterSize;
+  let total = 0;
+  for (const col of model.columns) {
+    total += getNodeMinWidth(col, config);
+  }
 
-    const splitterTotal = Math.max(0, model.columns.length - 1) * splitterSize;
-    return total + splitterTotal;
+  const splitterTotal = Math.max(0, model.columns.length - 1) * gap;
+  return total + splitterTotal;
 }
 
 /**
- * Calculates the total comfortable width required for all columns on the horizontal axis.
+ * Calculates the total rendered width across all top-level columns and gutters.
  */
 export function calculateCanvasActualWidth(
-    model: Model,
-    splitterSize: number = DEFAULT_SPLITTER_SIZE,
+  model: Model,
+  splitterSize?: number,
+  config: DockConfig = DEFAULT_DOCK_CONFIG,
 ): number {
-    if (!model || !model.columns || model.columns.length === 0) {
-        return 0;
-    }
+  if (!model?.columns || model.columns.length === 0) {
+    return 0;
+  }
 
-    let total = 0;
-    for (const col of model.columns) {
-        total += getColumnActualWidth(col);
-    }
+  const gap = splitterSize ?? config.splitterSize;
+  let total = 0;
+  for (const col of model.columns) {
+    total += getColumnActualWidth(col, config);
+  }
 
-    const splitterTotal = Math.max(0, model.columns.length - 1) * splitterSize;
-    return total + splitterTotal;
+  const splitterTotal = Math.max(0, model.columns.length - 1) * gap;
+  return total + splitterTotal;
 }
