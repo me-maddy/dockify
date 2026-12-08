@@ -1,31 +1,153 @@
-.canvas,
-.emptyCanvas {
-  box-sizing: border-box;
+.canvas {
+  --dockify-accent: #2563eb;
+  --dockify-accent-soft: rgb(37 99 235 / 10%);
+  --dockify-accent-ring: rgb(37 99 235 / 22%);
+  --dockify-danger: #ef4444;
+  --dockify-danger-bg: #fef2f2;
+  --dockify-danger-text: #b91c1c;
+  --dockify-danger-detail: #dc2626;
+  --dockify-danger-border: rgb(239 68 68 / 38%);
+  --dockify-resize-limit: #f59e0b;
+  --dockify-resize-limit-text: #b45309;
+  --dockify-canvas-bg: #eef2f6;
+  --dockify-surface: #ffffff;
+  --dockify-surface-elevated: #ffffff;
+  --dockify-surface-muted: #f8fafc;
+  --dockify-surface-hover: #e2e8f0;
+  --dockify-border: #dce3ec;
+  --dockify-border-strong: #cbd5e1;
+  --dockify-text: #0f172a;
+  --dockify-text-secondary: #475569;
+  --dockify-text-muted: #64748b;
+  --dockify-shadow-container: 0 1px 2px rgb(15 23 42 / 4%), 0 2px 6px rgb(15 23 42 / 3%);
+  --dockify-shadow-overlay: 0 20px 38px -10px rgb(15 23 42 / 24%), 0 8px 16px -6px rgb(15 23 42 / 12%);
+  --dockify-scrollbar-thumb: #cbd5e1;
+  --dockify-scrollbar-thumb-hover: #94a3b8;
+  --dockify-scrollbar-track: #f8fafc;
+  --dockify-radius-container: 8px;
+  --dockify-radius-tab: 6px;
+  --dockify-tabstrip-height: 34px;
+  --dockify-gutter: 8px;
+
+  position: relative;
+  display: flex;
+  width: 100%;
   height: 100%;
   min-height: 12rem;
+  flex-direction: column;
+  overflow: hidden;
+  background-color: var(--dockify-canvas-bg);
+  color: var(--dockify-text);
+  font-family: inherit;
+  font-size: 12px;
+  user-select: none;
+  box-sizing: border-box;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+.canvas[data-theme="dark"] {
+  --dockify-accent: #3b82f6;
+  --dockify-accent-soft: rgb(59 130 246 / 16%);
+  --dockify-accent-ring: rgb(59 130 246 / 30%);
+  --dockify-danger: #f87171;
+  --dockify-danger-bg: rgb(69 10 10 / 92%);
+  --dockify-danger-text: #fecaca;
+  --dockify-danger-detail: #fca5a5;
+  --dockify-danger-border: rgb(248 113 113 / 45%);
+  --dockify-resize-limit: #fbbf24;
+  --dockify-resize-limit-text: #fcd34d;
+  --dockify-canvas-bg: #0b1120;
+  --dockify-surface: #111827;
+  --dockify-surface-elevated: #1e293b;
+  --dockify-surface-muted: #0f172a;
+  --dockify-surface-hover: #1e293b;
+  --dockify-border: #1e293b;
+  --dockify-border-strong: #334155;
+  --dockify-text: #f1f5f9;
+  --dockify-text-secondary: #cbd5e1;
+  --dockify-text-muted: #94a3b8;
+  --dockify-shadow-container: 0 2px 8px rgb(0 0 0 / 35%), 0 1px 2px rgb(0 0 0 / 25%);
+  --dockify-shadow-overlay: 0 24px 48px -12px rgb(0 0 0 / 60%), 0 8px 16px -6px rgb(0 0 0 / 40%);
+  --dockify-scrollbar-thumb: #334155;
+  --dockify-scrollbar-thumb-hover: #475569;
+  --dockify-scrollbar-track: #0b1120;
+}
+
+.scrollContainer {
+  position: relative;
   width: 100%;
+  height: 100%;
+  flex: 1;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--dockify-scrollbar-thumb) var(--dockify-scrollbar-track);
+}
+
+.scrollContainer::-webkit-scrollbar {
+  height: 8px;
+}
+
+.scrollContainer::-webkit-scrollbar-track {
+  background: var(--dockify-scrollbar-track);
+  border-top: 1px solid var(--dockify-border);
+}
+
+.scrollContainer::-webkit-scrollbar-thumb {
+  background: var(--dockify-scrollbar-thumb);
+  border-radius: 9999px;
+}
+
+.scrollContainer::-webkit-scrollbar-thumb:hover {
+  background: var(--dockify-scrollbar-thumb-hover);
+}
+
+.overflowHidden {
+  overflow: hidden;
+}
+
+.track {
+  position: relative;
+  display: flex;
+  height: 100%;
+  flex-direction: row;
+  align-items: stretch;
+  gap: var(--dockify-gutter);
+  padding: var(--dockify-gutter);
+  box-sizing: border-box;
+}
+
+.draggingBody,
+.draggingBody * {
+  cursor: grabbing !important;
+  user-select: none !important;
 }
 
 .emptyCanvas {
+  box-sizing: border-box;
   display: grid;
+  width: 100%;
+  height: 100%;
+  min-height: 12rem;
   place-items: center;
   padding: 2rem;
   transition: background-color 160ms ease, color 160ms ease;
 }
 
 .light {
-  background: var(--dockify-light-empty-bg, #f8fafc);
-  color: var(--dockify-light-empty-title-color, #1e293b);
+  background: var(--dockify-light-empty-bg, #eef2f6);
+  color: var(--dockify-light-empty-title-color, #0f172a);
 }
 
 .light .emptyIcon {
-  border-color: var(--dockify-light-empty-icon-border-color, #dbe2ea);
-  background: var(--dockify-light-empty-icon-bg, #eef2f7);
+  border-color: var(--dockify-light-empty-icon-border-color, #dce3ec);
+  background: var(--dockify-light-empty-icon-bg, #ffffff);
   color: var(--dockify-light-empty-icon-color, #64748b);
+  box-shadow: 0 4px 12px rgb(15 23 42 / 5%);
 }
 
 .light .emptyTitle {
-  color: var(--dockify-light-empty-title-color, #1e293b);
+  color: var(--dockify-light-empty-title-color, #0f172a);
 }
 
 .light .emptyDescription {
@@ -33,22 +155,23 @@
 }
 
 .dark {
-  background: var(--dockify-dark-empty-bg, #111827);
-  color: var(--dockify-dark-empty-title-color, #f3f4f6);
+  background: var(--dockify-dark-empty-bg, #0b1120);
+  color: var(--dockify-dark-empty-title-color, #f1f5f9);
 }
 
 .dark .emptyIcon {
-  border-color: var(--dockify-dark-empty-icon-border-color, #374151);
-  background: var(--dockify-dark-empty-icon-bg, #1f2937);
-  color: var(--dockify-dark-empty-icon-color, #9ca3af);
+  border-color: var(--dockify-dark-empty-icon-border-color, #1e293b);
+  background: var(--dockify-dark-empty-icon-bg, #111827);
+  color: var(--dockify-dark-empty-icon-color, #94a3b8);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 35%);
 }
 
 .dark .emptyTitle {
-  color: var(--dockify-dark-empty-title-color, #f3f4f6);
+  color: var(--dockify-dark-empty-title-color, #f1f5f9);
 }
 
 .dark .emptyDescription {
-  color: var(--dockify-dark-empty-description-color, #9ca3af);
+  color: var(--dockify-dark-empty-description-color, #94a3b8);
 }
 
 .emptyState {
@@ -61,12 +184,12 @@
 
 .emptyIcon {
   display: grid;
-  width: 3.5rem;
-  height: 3.5rem;
+  width: 3.75rem;
+  height: 3.75rem;
   margin-bottom: 1.25rem;
   place-items: center;
   border: 1px solid;
-  border-radius: var(--dockify-empty-icon-radius, 1rem);
+  border-radius: 1rem;
 }
 
 .emptyIcon svg {
@@ -80,47 +203,13 @@
 
 .emptyTitle {
   margin: 0;
-  font-size: var(--dockify-empty-title-size, 1rem);
-  font-weight: var(--dockify-empty-title-weight, 600);
+  font-size: 1rem;
+  font-weight: 600;
   line-height: 1.5;
 }
 
 .emptyDescription {
   margin: 0.375rem 0 0;
-  font-size: var(--dockify-empty-description-size, 0.875rem);
-  line-height: 1.5;
-}
-
-/* Fluid Horizontal Scroll Container */
-.dock-canvas-scroll-container {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  flex: 1;
-  overflow-x: auto !important;
-  overflow-y: hidden !important;
-  scrollbar-width: thin;
-  scrollbar-color: #cbd5e1 #f8fafc;
-}
-
-.dock-canvas-scroll-container::-webkit-scrollbar {
-  height: 8px;
-}
-
-.dock-canvas-scroll-container::-webkit-scrollbar-track {
-  background: #f8fafc;
-  border-top: 1px solid #e2e8f0;
-}
-
-.dock-canvas-scroll-container::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 4px;
-}
-
-.dock-canvas-scroll-container::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
-}
-
-.overflow-hidden {
-  overflow: hidden;
+  font-size: 0.85rem;
+  line-height: 1.55;
 }

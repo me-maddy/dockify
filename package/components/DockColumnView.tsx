@@ -1,38 +1,48 @@
+"use client";
+
 import React from "react";
-import { ModelNodeColumn } from "../types/model";
+import { ModelNode } from "../types/model";
 import { useDocking } from "../hooks";
-import styles from "../styles/DockColumn.module.css"
-import DockContainerView from "./DockContainerView";
+import styles from "../styles/DockColumn.module.css";
+import commonStyles from "../styles/Common.module.css";
+import { getColumnActualWidth, getNodeMinWidth } from "../utils/geometry";
+import { nodeContainsContainer } from "../utils/modelManager";
+import DockGroupView from "./DockGroupView";
 
 interface DockColumnViewProps {
-  column: ModelNodeColumn;
+  column: ModelNode;
 }
 
 const DockColumnView: React.FC<DockColumnViewProps> = ({ column }) => {
-  const { maximizedContainerId } = useDocking();
-  const containers = column.containers || [];
+  const { maximizedContainerId, config } = useDocking();
 
   const hasMaximizedContainer = Boolean(
     maximizedContainerId &&
-    containers.some((container) => container.id === maximizedContainerId),
+      nodeContainsContainer(column, maximizedContainerId),
   );
 
-  if(maximizedContainerId && !hasMaximizedContainer){
-    return <div className={styles.hidden} aria-hidden="true" />;
+  if (maximizedContainerId && !hasMaximizedContainer) {
+    return <div className={commonStyles.hidden} aria-hidden="true" />;
   }
+
+  const derivedMinWidth = getNodeMinWidth(column, config);
+  const actualWidth = getColumnActualWidth(column, config);
 
   const columnStyle: React.CSSProperties = hasMaximizedContainer
     ? { width: "100%", flex: 1 }
     : {
-        width: `${column.width}px`,
-        minWidth: column.minWidth ? `${column.minWidth}px` : undefined,
+        width: `${actualWidth}px`,
+        minWidth: `${derivedMinWidth}px`,
       };
 
   return (
-    <div className="dock-column" style={columnStyle}>
-       {
-        containers.map((container) => (<DockContainerView key={container.id} container={container} hasMaximizedContainer={hasMaximizedContainer} column={column} />))
-       }
+    <div className={styles.column} style={columnStyle}>
+      <DockGroupView
+        node={column}
+        column={column}
+        hasMaximizedContainer={hasMaximizedContainer}
+        isTopLevel
+      />
     </div>
   );
 };

@@ -3,7 +3,22 @@ import {
   ActiveDragEntityType,
   ActiveDropTargetEntityType,
 } from "../enums/dragEntityType";
-import { ModelNodeContainer, ModelNodePanel } from "./model";
+import { ModelNode, ModelNodePanel } from "./model";
+
+export type DropValidationFailureReason =
+  | "too-narrow"
+  | "too-short"
+  | "too-small";
+
+export interface DropValidationResult {
+  isValid: boolean;
+  reason?: DropValidationFailureReason;
+  message?: string;
+  requiredMinWidth: number;
+  requiredMinHeight: number;
+  availableWidth: number;
+  availableHeight: number;
+}
 
 export interface ActiveDropTargetEntity {
   type: ActiveDropTargetEntityType;
@@ -12,12 +27,17 @@ export interface ActiveDropTargetEntity {
   panelId?: string;
   zone?: DockZone;
   index?: number;
+  rect?: {
+    width: number;
+    height: number;
+  };
+  validation?: DropValidationResult;
 }
 
 export interface ActiveDragEntity {
   type: ActiveDragEntityType;
   panel?: ModelNodePanel;
-  container?: ModelNodeContainer;
+  container?: ModelNode;
   columnId: string;
   containerId: string;
 }

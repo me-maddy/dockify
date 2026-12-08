@@ -1,150 +1,125 @@
-import React, { useCallback, useMemo, useRef } from "react";
-import { useDocking } from "../hooks";
+"use client";
+
+import React, { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { DndContext } from "@dnd-kit/core";
+import { useDocking, useDockDragHandlers } from "../hooks";
 import styles from "../styles/DockCanvas.module.css";
 import EmptyColumnState from "./EmptyColumnState";
-import {
-  Collision,
-  DndContext,
-  DragEndEvent,
-  DragMoveEvent,
-  DragOverEvent,
-  DragStartEvent,
-  PointerSensor,
-  useSensor,
-  useSensors,
-} from "@dnd-kit/core";
-import { dockCollisionDetection } from "../utils/dockCollisionDetection";
 import { DockShield } from "./DockShield";
 import {
   calculateCanvasActualWidth,
   calculateCanvasMinWidth,
 } from "../utils/geometry";
-import { CanvasEndDropZone } from "./CanvasEndDropZone";
+import { CanvasEdgeDropZone } from "./CanvasEdgeDropZone";
 import DockCanvasView from "./DockCanvasView";
 import DragPreview from "./DragPreview";
-import { ActiveDragEntityType, ActiveDropTargetEntityType } from "../enums/dragEntityType";
-import { ActiveDragEntity, ActiveDropTargetEntity } from "../types/docking";
-import { dockContainerInModel, dockPanelInModel } from "../utils/modelManager";
+import { ActiveDropTargetEntityType } from "../enums/dragEntityType";
 
 export interface DockCanvasProps {
   className?: string;
 }
 
-const DockCanvas: React.FC<DockCanvasProps> = ({ className }) => {
+export const DockCanvas: React.FC<DockCanvasProps> = ({ className }) => {
   const {
     model,
-    theme,
-    splitterSize,
-    dockZonethreshold,
+    config,
     activeDragEntity,
     maximizedContainerId,
     activeDropTargetEntity,
-    setActiveDropTargetEntity,
-    setActiveDragEntity, handleOnChangeModel
+    activeResizeState,
+    scrollContainerRef,
+    canvasElementRef,
+    pendingScrollLeftRef,
+    savedScrollLeftRef,
   } = useDocking();
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
+
+  const {
+    dndContextId,
+    sensors,
+    collisionDetection,
+    handleDragStart,
+    handleDragMove,
+    handleDragOver,
+    handleDragCancel,
+    handleDragEnd,
+  } = useDockDragHandlers();
+
+  const isMaximizedMode = Boolean(maximizedContainerId);
+  const wasMaximizedRef = useRef(false);
+
+  useLayoutEffect(() => {
+    const scrollEl = scrollContainerRef.current;
+
+    if (wasMaximizedRef.current && !isMaximizedMode) {
+      if (scrollEl && savedScrollLeftRef.current !== null) {
+        scrollEl.scrollLeft = savedScrollLeftRef.current;
+      }
+      savedScrollLeftRef.current = null;
+    }
+    wasMaximizedRef.current = isMaximizedMode;
+
+    if (
+      !isMaximizedMode &&
+      pendingScrollLeftRef.current !== null &&
+      scrollEl
+    ) {
+      scrollEl.scrollLeft = pendingScrollLeftRef.current;
+      pendingScrollLeftRef.current = null;
+    }
+  }, [
+    model,
+    isMaximizedMode,
+    pendingScrollLeftRef,
+    savedScrollLeftRef,
+    scrollContainerRef,
+  ]);
+
+  useEffect(() => {
+    if (!activeDragEntity) return;
+    document.body.classList.add(styles.draggingBody);
+    return () => {
+      document.body.classList.remove(styles.draggingBody);
+    };
+  }, [activeDragEntity]);
+
+  useEffect(() => {
+    if (!activeResizeState) return;
+    const prevCursor = document.body.style.cursor;
+    const prevUserSelect = document.body.style.userSelect;
+    document.body.style.cursor = activeResizeState.cursor;
+    document.body.style.userSelect = "none";
+    return () => {
+      document.body.style.cursor = prevCursor;
+      document.body.style.userSelect = prevUserSelect;
+    };
+  }, [activeResizeState]);
+
+  const canvasMinWidth = useMemo(() => {
+    return calculateCanvasMinWidth(model, config.splitterSize, config);
+  }, [model, config]);
+
+  const canvasWidth = useMemo(() => {
+    return calculateCanvasActualWidth(model, config.splitterSize, config);
+  }, [model, config]);
 
   if (!model.columns || model.columns.length === 0) {
     return <EmptyColumnState className={className} />;
   }
 
-  // Sensors: 6px distance threshold prevents tab clicks from inadvertently firing drag
-  const sensor = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-  );
+  const isDraggingInCanvas = Boolean(activeDragEntity && !maximizedContainerId);
 
-  // Custom collision detection with tab reordering and quadrant splitting
-  const collisionDetection = useMemo(() => {
-    return dockCollisionDetection(dockZonethreshold);
-  }, [dockZonethreshold]);
-
-  // update drop target entity from the collisions
-  const updateDropTargetFromCollisions = useCallback(
-    (collisions: Collision[] | null) => {
-      if (!collisions || collisions.length === 0) {
-        setActiveDropTargetEntity(null);
-        return;
-      }
-
-      const firstCollision = collisions[0];
-      const collisionValue = firstCollision.data?.value as
-        | ActiveDropTargetEntity
-        | undefined;
-      if (collisionValue) {
-        setActiveDropTargetEntity(collisionValue);
-      } else {
-        setActiveDropTargetEntity(null);
-      }
-    },
-    [],
-  );
-
-  // Drag-and-drop docking handlers
-  const handleDragStart = useCallback((event: DragStartEvent) => {
-    const data = event.active.data.current as ActiveDragEntity | undefined;
-    setActiveDragEntity(data ?? null);
-  }, []);
-
-  const handleDragMove = useCallback(
-    (event: DragMoveEvent) => {
-      updateDropTargetFromCollisions(event.collisions);
-    },
-    [updateDropTargetFromCollisions],
-  );
-
-  const handleDragOver = useCallback(
-    (event: DragOverEvent) => {
-      updateDropTargetFromCollisions(event.collisions);
-    },
-    [updateDropTargetFromCollisions],
-  );
-
-  const handleDragCancel = useCallback(() => {
-    setActiveDragEntity(null);
-    setActiveDropTargetEntity(null);
-  }, []);
-
-  const handleDragEnd = useCallback(
-    (event: DragEndEvent) => {
-      const data = event.active.data.current as ActiveDragEntity;
-
-      if (activeDropTargetEntity) {
-        if (data.type === ActiveDragEntityType.CONTAINER && data.containerId && data.columnId && activeDropTargetEntity.containerId) {
-          const next = dockContainerInModel(model, data.columnId, data.containerId, activeDropTargetEntity.type, activeDropTargetEntity.containerId, activeDropTargetEntity.zone);
-          handleOnChangeModel(next);
-        } else if (data.type === ActiveDragEntityType.PANEL && data.panel && data.panel.id && data.columnId && data.containerId && activeDropTargetEntity.containerId && activeDropTargetEntity.type && activeDropTargetEntity.zone) {
-          const next = dockPanelInModel(model, data.columnId, data.containerId, data.panel.id, activeDropTargetEntity.type, activeDropTargetEntity.containerId, activeDropTargetEntity.zone, activeDropTargetEntity.index);
-          handleOnChangeModel(next);
-        }
-      }
-
-      setActiveDragEntity(null);
-      setActiveDropTargetEntity(null);
-    },
-    [activeDropTargetEntity, model, handleOnChangeModel, setActiveDragEntity, setActiveDropTargetEntity],
-  );
-
-  const isMaximizedMode = useMemo(
-    () => Boolean(maximizedContainerId),
-    [maximizedContainerId],
-  );
-
-  const canvasMinWidth = useMemo(() => {
-    return calculateCanvasMinWidth(model, splitterSize);
-  }, [model, splitterSize]);
-
-  // Canvas geometry calculations
-  const canvasWidth = useMemo(() => {
-    return calculateCanvasActualWidth(model, splitterSize);
-  }, [model, splitterSize]);
+  const canvasStyle = {
+    "--dockify-gutter": `${config.splitterSize}px`,
+  } as React.CSSProperties;
 
   return (
     <DndContext
-      sensors={sensor}
+      id={dndContextId}
+      sensors={sensors}
       collisionDetection={collisionDetection}
       autoScroll={{
-        threshold: { x: 0.1, y: 0.1 },
-        acceleration: 10,
+        threshold: config.drag.autoScrollThreshold,
+        acceleration: config.drag.autoScrollAcceleration,
       }}
       onDragStart={handleDragStart}
       onDragMove={handleDragMove}
@@ -153,18 +128,47 @@ const DockCanvas: React.FC<DockCanvasProps> = ({ className }) => {
       onDragEnd={handleDragEnd}
     >
       <div
-        className={`${styles.canvas} dockify-canvas ${className ?? ""}`}
-        data-theme={theme}
+        ref={canvasElementRef}
+        className={`${styles.canvas} ${className ?? ""}`}
+        data-theme={config.theme}
+        style={canvasStyle}
       >
-        {/* Pointer Shield for canvas/iframe charts during drags */}
-        <DockShield isDragging={Boolean(activeDragEntity)} />
+        <DockShield
+          isDragging={Boolean(activeDragEntity || activeResizeState)}
+          cursor={activeResizeState?.cursor || "grabbing"}
+        />
+
+        {config.zones.enableCanvasStart && (
+          <CanvasEdgeDropZone
+            edge="start"
+            isDragging={isDraggingInCanvas}
+            isHovered={
+              activeDropTargetEntity?.type ===
+              ActiveDropTargetEntityType.CANVAS_START
+            }
+            validation={
+              activeDropTargetEntity?.type ===
+              ActiveDropTargetEntityType.CANVAS_START
+                ? activeDropTargetEntity.validation
+                : undefined
+            }
+          />
+        )}
 
         <div
           ref={scrollContainerRef}
-          className={`${styles["dock-canvas-scroll-container"]} ${isMaximizedMode ? styles["overflow-hidden"] : ""}`}
+          className={`${styles.scrollContainer} ${isMaximizedMode ? styles.overflowHidden : ""}`}
+          style={
+            isMaximizedMode
+              ? undefined
+              : {
+                  overflowX: config.overflowX,
+                  overflowY: config.overflowY,
+                }
+          }
         >
           <div
-            className={styles["dock-canvas-track"]}
+            className={styles.track}
             style={{
               minWidth: isMaximizedMode
                 ? "100%"
@@ -179,14 +183,22 @@ const DockCanvas: React.FC<DockCanvasProps> = ({ className }) => {
             }}
           >
             <DockCanvasView model={model} />
-            <CanvasEndDropZone
-              isDragging={Boolean(activeDragEntity && !maximizedContainerId)}
-              isHovered={
-                activeDropTargetEntity?.type ===
-                ActiveDropTargetEntityType.CANVAS_END
-              }
-            />
-            {/* Drag Overlay: Floating Tab or Full Container Preview Following Pointer */}
+            {config.zones.enableCanvasEnd && (
+              <CanvasEdgeDropZone
+                edge="end"
+                isDragging={isDraggingInCanvas}
+                isHovered={
+                  activeDropTargetEntity?.type ===
+                  ActiveDropTargetEntityType.CANVAS_END
+                }
+                validation={
+                  activeDropTargetEntity?.type ===
+                  ActiveDropTargetEntityType.CANVAS_END
+                    ? activeDropTargetEntity.validation
+                    : undefined
+                }
+              />
+            )}
             <DragPreview />
           </div>
         </div>

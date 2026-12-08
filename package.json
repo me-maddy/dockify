@@ -2,14 +2,19 @@
   "name": "dock-canvas",
   "version": "0.1.0",
   "private": true,
+  "workspaces": [
+    "package"
+  ],
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build:lib": "npm --workspace=react-dockify run build",
+    "build": "npm run build:lib && next build",
     "start": "next start",
     "lint": "eslint"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
+    "react-dockify": "*",
     "next": "16.4.6",
     "react": "19.3.0",
     "react-dom": "19.3.0"
@@ -22,6 +27,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "tailwindcss": "4.3.3",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vite": "^8.4.2"
   }
 }
