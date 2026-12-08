@@ -1,3 +1,5 @@
+"use client";
+
 import React from "react";
 import { DockingTheme } from "../types/style";
 import styles from "../styles/DockCanvas.module.css";

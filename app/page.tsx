@@ -10,7 +10,8 @@ import {
   DockWidgetTemplate,
   Model,
   TabStripSlotContext,
-} from "../package/index";
+} from "dockify";
+import "dockify/styles.css";
 
 const starterModel: Model = {
   columns: [
