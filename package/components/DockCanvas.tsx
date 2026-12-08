@@ -107,6 +107,11 @@ export const DockCanvas: React.FC<DockCanvasProps> = ({ className }) => {
   }
 
   const isDraggingInCanvas = Boolean(activeDragEntity && !maximizedContainerId);
+  const trackHorizontalPadding = config.splitterSize * 2;
+  const paddedCanvasMinWidth =
+    canvasMinWidth > 0 ? canvasMinWidth + trackHorizontalPadding : 0;
+  const paddedCanvasWidth =
+    canvasWidth > 0 ? canvasWidth + trackHorizontalPadding : 0;
 
   const canvasStyle = {
     "--dockify-gutter": `${config.splitterSize}px`,
@@ -172,13 +177,13 @@ export const DockCanvas: React.FC<DockCanvasProps> = ({ className }) => {
             style={{
               minWidth: isMaximizedMode
                 ? "100%"
-                : canvasMinWidth > 0
-                  ? `${canvasMinWidth}px`
+                : paddedCanvasMinWidth > 0
+                  ? `${paddedCanvasMinWidth}px`
                   : "100%",
               width: isMaximizedMode
                 ? "100%"
-                : canvasWidth > 0
-                  ? `max(100%, ${canvasWidth}px)`
+                : paddedCanvasWidth > 0
+                  ? `max(100%, ${paddedCanvasWidth}px)`
                   : "100%",
             }}
           >

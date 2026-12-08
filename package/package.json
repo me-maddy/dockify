@@ -1,6 +1,6 @@
 {
   "name": "react-dockify",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A customizable, constraint-aware drag-and-drop docking, split-pane, and tabbed workspace layout library for React and Next.js.",
   "keywords": [
     "react",

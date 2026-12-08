@@ -157,7 +157,7 @@ export function useContainerResize(
           if (isExpandingColumnRight) {
             const maxRightDelta = Math.max(
               0,
-              startScrollRect.right - snapshot.containerRight,
+              startScrollRect.right - snapshot.containerRight - config.splitterSize,
             );
             boundedX = Math.min(boundedX, startX + maxRightDelta);
           }
