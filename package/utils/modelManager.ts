@@ -418,7 +418,13 @@ function insertNodeRelativeToTarget(
 export function addPanelToModel(
   model: Model,
   panel: ModelNodePanel,
-  target?: { columnId?: string; containerId?: string; zone?: DockZone },
+  target?: {
+    columnId?: string;
+    containerId?: string;
+    zone?: DockZone;
+    index?: number;
+    activate?: boolean;
+  },
   config: DockConfig = DEFAULT_DOCK_CONFIG,
 ): Model {
   const next = cloneModel(model);
@@ -452,14 +458,36 @@ export function addPanelToModel(
     const { container: targetContainer, parentGroup, column } = targetFound;
 
     if (zone === DockZone.Center) {
+      const existingPanels = targetContainer.panels || [];
+      const duplicatePanel = existingPanels.find((p) => p.id === panel.id);
+      if (duplicatePanel) {
+        if (target.activate !== false) {
+          targetContainer.activePanelId = duplicatePanel.id;
+        }
+        return next;
+      }
+
       const updatedPanel: ModelNodePanel = {
         ...panel,
         minWidth: panelMinW,
         minHeight: getPanelMinHeight(panel, config),
         width: targetContainer.width,
       };
-      targetContainer.panels = [...(targetContainer.panels || []), updatedPanel];
-      targetContainer.activePanelId = updatedPanel.id;
+      const nextPanels = [...existingPanels];
+      if (
+        typeof target.index === "number" &&
+        target.index >= 0 &&
+        target.index <= nextPanels.length
+      ) {
+        nextPanels.splice(target.index, 0, updatedPanel);
+      } else {
+        nextPanels.push(updatedPanel);
+      }
+
+      targetContainer.panels = nextPanels;
+      if (target.activate !== false || !targetContainer.activePanelId) {
+        targetContainer.activePanelId = updatedPanel.id;
+      }
       normalizeColumnGeometry(column, config);
       return next;
     }

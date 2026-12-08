@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   DockCanvas,
   DockDirection,
@@ -9,6 +9,7 @@ import {
   DockProvider,
   DockWidgetTemplate,
   Model,
+  TabStripSlotContext,
 } from "../package/index";
 
 const starterModel: Model = {
@@ -174,9 +175,40 @@ export default function Home() {
   const [model, setModel] = useState<Model>(starterModel);
   const [theme, setTheme] = useState<DockingTheme>(DockingTheme.LIGHT);
   const [enableAutoScroll, setEnableAutoScroll] = useState(true);
+  const nextTabIndexRef = useRef(1);
 
   const factory = useCallback(
     (component: string) => <DemoPanel kind={component} />,
+    [],
+  );
+
+  const renderBeforeActions = useCallback(
+    (containerId: string, { addPanel }: TabStripSlotContext) => (
+      <button
+        type="button"
+        className="demo-tabstrip-btn"
+        title={`Add tab to ${containerId}`}
+        aria-label="Add tab"
+        onClick={(e) => {
+          e.stopPropagation();
+          const idx = nextTabIndexRef.current++;
+          const template = availableWidgets[(idx - 1) % availableWidgets.length];
+          addPanel({
+            id: `${template.component}-custom-${idx}`,
+            title: `${template.title} #${idx}`,
+            component: template.component,
+            width: template.width ?? 360,
+            minWidth: 240,
+            minHeight: 160,
+            closable: true,
+          });
+        }}
+      >
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M8 3.25v9.5M3.25 8h9.5" />
+        </svg>
+      </button>
+    ),
     [],
   );
 
@@ -235,6 +267,11 @@ export default function Home() {
               dockZoneThreshold: 0.25,
               enableCanvasStart: true,
               enableCanvasEnd: true,
+            },
+            tabs: {
+              showScrollButtons: true,
+              showOverflowMenu: true,
+              renderBeforeActions,
             },
             resize: {
               enableResize: true,

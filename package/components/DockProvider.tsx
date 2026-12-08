@@ -26,6 +26,7 @@ import {
   SelectedPanelHandlerProps,
 } from "../types/handlers";
 import {
+  AddPanelOptions,
   DockConfig,
   DockConfigInput,
   DockWidgetTemplate,
@@ -82,6 +83,11 @@ export interface DockingContextValue {
   handleOnClosePanel: (props: ClosePanelHandlerProps) => void;
   handleOnSelectPanel: (props: SelectedPanelHandlerProps) => void;
   handleOnAddPanelToContainer: (props: AddPanelToContainerHandlerProps) => void;
+  addPanelToContainer: (
+    containerId: string,
+    panel: ModelNodePanel,
+    options?: AddPanelOptions,
+  ) => void;
   handleOnChangeModel: (newModel: Model) => void;
 }
 
@@ -207,7 +213,13 @@ export function DockProvider({
   );
 
   const handleOnAddPanelToContainer = useCallback(
-    ({ columnId, containerId, panel }: AddPanelToContainerHandlerProps) => {
+    ({
+      columnId,
+      containerId,
+      panel,
+      index,
+      activate,
+    }: AddPanelToContainerHandlerProps) => {
       const resolvedPanel: ModelNodePanel = {
         ...panel,
         minWidth: panel.minWidth || config.constraints.defaultPanelMinWidth,
@@ -217,12 +229,28 @@ export function DockProvider({
       const newModel = addPanelToModel(
         model,
         resolvedPanel,
-        { columnId, containerId, zone: DockZone.Center },
+        { columnId, containerId, zone: DockZone.Center, index, activate },
         config,
       );
       handleOnChangeModel(newModel);
     },
     [config, handleOnChangeModel, model],
+  );
+
+  const addPanelToContainer = useCallback(
+    (
+      containerId: string,
+      panel: ModelNodePanel,
+      options?: AddPanelOptions,
+    ) => {
+      handleOnAddPanelToContainer({
+        containerId,
+        panel,
+        index: options?.index,
+        activate: options?.activate,
+      });
+    },
+    [handleOnAddPanelToContainer],
   );
 
   const value = useMemo<DockingContextValue>(
@@ -257,6 +285,7 @@ export function DockProvider({
       handleOnClosePanel,
       handleOnSelectPanel,
       handleOnAddPanelToContainer,
+      addPanelToContainer,
       handleOnChangeModel,
     }),
     [
@@ -277,6 +306,7 @@ export function DockProvider({
       handleOnClosePanel,
       handleOnSelectPanel,
       handleOnAddPanelToContainer,
+      addPanelToContainer,
       handleOnChangeModel,
     ],
   );

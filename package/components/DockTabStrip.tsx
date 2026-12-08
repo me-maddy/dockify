@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { ModelNode, ModelNodePanel } from "../types/model";
+import { AddPanelOptions, TabStripSlotContext } from "../types/config";
 import { useDocking } from "../hooks";
 import { DockZone } from "../enums/dock";
 import {
@@ -37,7 +38,20 @@ const DockTabStrip: React.FC<DockTabStripProps> = ({
     activeDropTargetEntity,
     toggleMaximizedContainer,
     handleOnCloseContainer,
+    addPanelToContainer,
   } = useDocking();
+
+  const slotContext = useMemo<TabStripSlotContext>(
+    () => ({
+      containerId,
+      columnId,
+      container,
+      isMaximized,
+      addPanel: (panel: ModelNodePanel, options?: AddPanelOptions) =>
+        addPanelToContainer(containerId, panel, options),
+    }),
+    [addPanelToContainer, columnId, container, containerId, isMaximized],
+  );
 
   const tabsScrollerRef = useRef<HTMLDivElement | null>(null);
   const [overflowState, setOverflowState] = useState({
@@ -249,6 +263,26 @@ const DockTabStrip: React.FC<DockTabStripProps> = ({
     [setContainerDraggableRef, setDroppableRef],
   );
 
+  const afterTabsContent = config.tabs.renderAfterTabs?.(
+    containerId,
+    slotContext,
+  );
+  const beforeActionsContent = config.tabs.renderBeforeActions?.(
+    containerId,
+    slotContext,
+  );
+  const hasAfterTabs =
+    afterTabsContent !== null &&
+    afterTabsContent !== undefined &&
+    typeof afterTabsContent !== "boolean";
+  const hasBeforeActions =
+    beforeActionsContent !== null &&
+    beforeActionsContent !== undefined &&
+    typeof beforeActionsContent !== "boolean";
+  const hasRightActions = Boolean(
+    hasBeforeActions || toggleMaximizedContainer || handleOnCloseContainer,
+  );
+
   return (
     <div
       className={`${styles.tabStrip} ${isContainerDragging ? styles.dragging : ""} ${
@@ -311,7 +345,11 @@ const DockTabStrip: React.FC<DockTabStripProps> = ({
 
       <div
         ref={tabsScrollerRef}
-        className={styles.tabsScroller}
+        className={`${styles.tabsScroller} ${
+          overflowState.hasOverflow && panels.length > 0
+            ? styles.tabsScrollerOverflowing
+            : ""
+        }`}
         role="tablist"
         onScroll={measureOverflow}
         onWheel={(e) => {
@@ -345,18 +383,6 @@ const DockTabStrip: React.FC<DockTabStripProps> = ({
             );
           })
         )}
-
-        {/* Empty space filler for container dragging */}
-        <div
-          className={styles.emptyDragSpace}
-          title="Drag container (double-click to maximize)"
-          onDoubleClick={(e) => {
-            e.stopPropagation();
-            toggleMaximizedContainer?.(containerId);
-          }}
-          {...containerDragAttributes}
-          {...containerDragListeners}
-        />
       </div>
 
       {overflowState.hasOverflow &&
@@ -395,62 +421,90 @@ const DockTabStrip: React.FC<DockTabStripProps> = ({
           />
         )}
 
-      <div className={styles.actionsDivider} aria-hidden="true" />
+      {hasAfterTabs && (
+        <div
+          className={`${styles.customSlot} ${styles.customSlotAfterTabs}`}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          {afterTabsContent}
+        </div>
+      )}
 
-      {/* Container action buttons */}
+      {/* Empty space filler for container dragging */}
       <div
-        className={styles.actions}
-        onPointerDown={(e) => e.stopPropagation()}
-      >
-        {toggleMaximizedContainer && (
-          <button
-            type="button"
-            className={`${styles.actionButton} ${isMaximized ? styles.actionButtonActive : ""}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              toggleMaximizedContainer(containerId);
-            }}
-            title={isMaximized ? "Restore container" : "Maximize container"}
+        className={styles.emptyDragSpace}
+        title="Drag container (double-click to maximize)"
+        onDoubleClick={(e) => {
+          e.stopPropagation();
+          toggleMaximizedContainer?.(containerId);
+        }}
+        {...containerDragAttributes}
+        {...containerDragListeners}
+      />
+
+      {hasRightActions && (
+        <>
+          <div className={styles.actionsDivider} aria-hidden="true" />
+
+          {/* Container action buttons */}
+          <div
+            className={styles.actions}
+            onPointerDown={(e) => e.stopPropagation()}
           >
-            {isMaximized ? (
-              <svg
-                className={styles.actionIcon}
-                viewBox="0 0 16 16"
-                aria-hidden="true"
-              >
-                <path d="M5.5 2H2v3.5M10.5 2H14v3.5M2 10.5V14h3.5M14 10.5V14h-3.5" />
-              </svg>
-            ) : (
-              <svg
-                className={styles.actionIcon}
-                viewBox="0 0 16 16"
-                aria-hidden="true"
-              >
-                <path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" />
-              </svg>
+            {hasBeforeActions && (
+              <div className={styles.customSlot}>{beforeActionsContent}</div>
             )}
-          </button>
-        )}
-        {handleOnCloseContainer && (
-          <button
-            type="button"
-            className={`${styles.actionButton} ${styles.closeContainerButton}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              handleOnCloseContainer(containerId);
-            }}
-            title="Close container"
-          >
-            <svg
-              className={styles.actionIcon}
-              viewBox="0 0 16 16"
-              aria-hidden="true"
-            >
-              <path d="m4 4 8 8M12 4l-8 8" />
-            </svg>
-          </button>
-        )}
-      </div>
+            {toggleMaximizedContainer && (
+              <button
+                type="button"
+                className={`${styles.actionButton} ${isMaximized ? styles.actionButtonActive : ""}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleMaximizedContainer(containerId);
+                }}
+                title={isMaximized ? "Restore container" : "Maximize container"}
+              >
+                {isMaximized ? (
+                  <svg
+                    className={styles.actionIcon}
+                    viewBox="0 0 16 16"
+                    aria-hidden="true"
+                  >
+                    <path d="M5.5 2H2v3.5M10.5 2H14v3.5M2 10.5V14h3.5M14 10.5V14h-3.5" />
+                  </svg>
+                ) : (
+                  <svg
+                    className={styles.actionIcon}
+                    viewBox="0 0 16 16"
+                    aria-hidden="true"
+                  >
+                    <path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" />
+                  </svg>
+                )}
+              </button>
+            )}
+            {handleOnCloseContainer && (
+              <button
+                type="button"
+                className={`${styles.actionButton} ${styles.closeContainerButton}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleOnCloseContainer(containerId);
+                }}
+                title="Close container"
+              >
+                <svg
+                  className={styles.actionIcon}
+                  viewBox="0 0 16 16"
+                  aria-hidden="true"
+                >
+                  <path d="m4 4 8 8M12 4l-8 8" />
+                </svg>
+              </button>
+            )}
+          </div>
+        </>
+      )}
     </div>
   );
 };

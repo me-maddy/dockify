@@ -176,3 +176,56 @@ body {
 .demo-page[data-demo-theme="dark"] .demo-panel p {
   color: #94a3b8;
 }
+
+.demo-tabstrip-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 24px;
+  min-width: 24px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #64748b;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.demo-tabstrip-btn:hover {
+  background-color: #e2e8f0;
+  color: #0f172a;
+}
+
+.demo-tabstrip-btn.is-active {
+  background-color: rgb(37 99 235 / 12%);
+  color: #2563eb;
+}
+
+.demo-page[data-demo-theme="dark"] .demo-tabstrip-btn {
+  color: #94a3b8;
+}
+
+.demo-page[data-demo-theme="dark"] .demo-tabstrip-btn:hover {
+  background-color: #1e293b;
+  color: #f1f5f9;
+}
+
+.demo-page[data-demo-theme="dark"] .demo-tabstrip-btn.is-active {
+  background-color: rgb(59 130 246 / 18%);
+  color: #60a5fa;
+}
+
+.demo-tabstrip-btn svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.75;
+}

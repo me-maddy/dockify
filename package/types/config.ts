@@ -1,5 +1,6 @@
+import type React from "react";
 import { DockingOverflow, DockingTheme } from "./style";
-import { ModelNodePanel } from "./model";
+import { ModelNode, ModelNodePanel } from "./model";
 
 export interface DockZoneOptions {
   enableDropCenter: boolean;
@@ -43,10 +44,30 @@ export interface DockBehaviorOptions {
   removeEmptyContainerOnClose: boolean;
 }
 
+export interface AddPanelOptions {
+  index?: number;
+  activate?: boolean;
+}
+
+export interface TabStripSlotContext {
+  containerId: string;
+  columnId: string;
+  container: ModelNode;
+  isMaximized: boolean;
+  addPanel: (panel: ModelNodePanel, options?: AddPanelOptions) => void;
+}
+
+export type TabStripSlotRenderer = (
+  containerId: string,
+  context: TabStripSlotContext,
+) => React.ReactNode;
+
 export interface DockTabOptions {
   showScrollButtons: boolean;
   showOverflowMenu: boolean;
   scrollStepPx: number;
+  renderAfterTabs?: TabStripSlotRenderer;
+  renderBeforeActions?: TabStripSlotRenderer;
 }
 
 export interface DockLabels {

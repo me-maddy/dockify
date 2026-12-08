@@ -13,7 +13,9 @@ export interface SelectedPanelHandlerProps {
 }
 
 export interface AddPanelToContainerHandlerProps {
-  columnId: string;
+  columnId?: string;
   containerId: string;
   panel: ModelNodePanel;
+  index?: number;
+  activate?: boolean;
 }
