@@ -69,6 +69,7 @@ export const TabOverflowMenu: React.FC<TabOverflowMenuProps> = ({
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const listRef = useRef<HTMLUListElement | null>(null);
 
   const showSearch = panels.length >= 6;
 
@@ -79,6 +80,11 @@ export const TabOverflowMenu: React.FC<TabOverflowMenuProps> = ({
       panel.title.toLowerCase().includes(trimmed),
     );
   }, [panels, searchQuery]);
+
+  const safeHighlightedIndex = Math.min(
+    highlightedIndex,
+    Math.max(0, filteredPanels.length - 1),
+  );
 
   const updatePosition = useCallback(() => {
     const triggerEl = triggerRef.current;
@@ -145,6 +151,15 @@ export const TabOverflowMenu: React.FC<TabOverflowMenuProps> = ({
   }, [isOpen, showSearch]);
 
   useEffect(() => {
+    if (!isOpen) return;
+    const listEl = listRef.current;
+    const itemEl = listEl?.children[safeHighlightedIndex] as
+      | HTMLElement
+      | undefined;
+    itemEl?.scrollIntoView({ block: "nearest" });
+  }, [isOpen, safeHighlightedIndex]);
+
+  useEffect(() => {
     if (!isOpen || !activeDragEntity) return;
     const rafId = requestAnimationFrame(() => {
       closeMenu();
@@ -205,22 +220,26 @@ export const TabOverflowMenu: React.FC<TabOverflowMenuProps> = ({
 
       if (event.key === "ArrowDown") {
         event.preventDefault();
-        setHighlightedIndex((prev) => (prev + 1) % filteredPanels.length);
+        setHighlightedIndex(
+          (safeHighlightedIndex + 1) % filteredPanels.length,
+        );
       } else if (event.key === "ArrowUp") {
         event.preventDefault();
-        setHighlightedIndex((prev) =>
-          prev <= 0 ? filteredPanels.length - 1 : prev - 1,
+        setHighlightedIndex(
+          safeHighlightedIndex <= 0
+            ? filteredPanels.length - 1
+            : safeHighlightedIndex - 1,
         );
       } else if (event.key === "Enter") {
         const activeTarget =
-          filteredPanels[highlightedIndex] ?? filteredPanels[0];
+          filteredPanels[safeHighlightedIndex] ?? filteredPanels[0];
         if (activeTarget) {
           event.preventDefault();
           handleSelectItem(activeTarget.id);
         }
       }
     },
-    [filteredPanels, handleSelectItem, highlightedIndex],
+    [filteredPanels, handleSelectItem, safeHighlightedIndex],
   );
 
   return (
@@ -283,10 +302,10 @@ export const TabOverflowMenu: React.FC<TabOverflowMenuProps> = ({
             {filteredPanels.length === 0 ? (
               <div className={styles.emptyFilter}>No matching tabs</div>
             ) : (
-              <ul className={styles.list}>
+              <ul ref={listRef} className={styles.list}>
                 {filteredPanels.map((panel, index) => {
                   const isSelected = panel.id === activePanelId;
-                  const isHighlighted = index === highlightedIndex;
+                  const isHighlighted = index === safeHighlightedIndex;
 
                   return (
                     <li

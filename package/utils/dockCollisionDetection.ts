@@ -66,15 +66,55 @@ export const dockCollisionDetection: (
       dragData?.type === ActiveDragEntityType.CONTAINER;
     const { x, y } = pointerCoordinates;
 
-    const getContainerRect = (containerId?: string): ClientRect | null => {
+    const getContainerDroppable = (containerId?: string) => {
       if (!containerId) return null;
-      const containerDroppable = droppableContainers.find(
-        (d) => d.id === containerId,
+      return (
+        droppableContainers.find((d) => d.id === containerId) ?? null
       );
-      return containerDroppable?.rect.current ?? null;
     };
 
-    // Pass 1: Individual Tab targets for intra/cross-container tab reordering
+    const getContainerRect = (containerId?: string): ClientRect | null => {
+      return getContainerDroppable(containerId)?.rect.current ?? null;
+    };
+
+    // Pass 1: Floating Canvas Start & Canvas End drop rails (sit above columns)
+    for (const droppable of droppableContainers) {
+      const isStart =
+        droppable.id === ActiveDropTargetEntityType.CANVAS_START &&
+        zoneOptions.enableCanvasStart;
+      const isEnd =
+        droppable.id === ActiveDropTargetEntityType.CANVAS_END &&
+        zoneOptions.enableCanvasEnd;
+
+      if (!isStart && !isEnd) continue;
+
+      const node = droppable.node.current;
+      const rect = node ? node.getBoundingClientRect() : droppable.rect.current;
+      if (!rect || !isPointInsideRect(x, y, rect)) continue;
+
+      const edgeType = isStart
+        ? ActiveDropTargetEntityType.CANVAS_START
+        : ActiveDropTargetEntityType.CANVAS_END;
+
+      return [
+        {
+          id: droppable.id,
+          data: {
+            droppableContainer: droppable,
+            value: {
+              type: edgeType,
+              containerId: edgeType,
+              rect: {
+                width: rect.width,
+                height: rect.height,
+              },
+            } satisfies ActiveDropTargetEntity,
+          },
+        },
+      ];
+    }
+
+    // Pass 2: Individual Tab targets for intra/cross-container tab reordering
     if (!isDraggingContainer && zoneOptions.enableDropCenter) {
       for (const droppableContainer of droppableContainers) {
         const data = droppableContainer.data.current as
@@ -137,7 +177,7 @@ export const dockCollisionDetection: (
       }
     }
 
-    // Pass 1b: Tabset strip empty space (drop as last tab)
+    // Pass 2b: Tabset strip empty space (drop as last tab), reserving top lip for Top split
     if (zoneOptions.enableDropCenter) {
       for (const droppableContainer of droppableContainers) {
         const data = droppableContainer.data.current as
@@ -145,10 +185,24 @@ export const dockCollisionDetection: (
           | undefined;
         if (!data || data.type !== ActiveDropTargetEntityType.TABSET) continue;
 
-        const rect = droppableContainer.rect.current;
+        const stripNode = droppableContainer.node.current;
+        const rect = stripNode
+          ? stripNode.getBoundingClientRect()
+          : droppableContainer.rect.current;
         if (!rect || !isPointInsideRect(x, y, rect)) continue;
 
-        const parentRect = getContainerRect(data.containerId) ?? rect;
+        const parentDroppable = getContainerDroppable(data.containerId);
+        const parentData = parentDroppable?.data.current as
+          | (ActiveDropTargetEntity & { isEmpty?: boolean })
+          | undefined;
+        const isParentEmpty = Boolean(parentData?.isEmpty);
+
+        // Leave top 6px lip for DockZone.Top splits on non-empty containers
+        if (zoneOptions.enableDropVertical && !isParentEmpty && y < rect.top + 6) {
+          continue;
+        }
+
+        const parentRect = parentDroppable?.rect.current ?? rect;
 
         return [
           {
@@ -169,42 +223,6 @@ export const dockCollisionDetection: (
           },
         ];
       }
-    }
-
-    // Pass 2: Canvas Start & Canvas End drop rails (new top-level columns)
-    for (const droppable of droppableContainers) {
-      const isStart =
-        droppable.id === ActiveDropTargetEntityType.CANVAS_START &&
-        zoneOptions.enableCanvasStart;
-      const isEnd =
-        droppable.id === ActiveDropTargetEntityType.CANVAS_END &&
-        zoneOptions.enableCanvasEnd;
-
-      if (!isStart && !isEnd) continue;
-
-      const rect = droppable.rect.current;
-      if (!rect || !isPointInsideRect(x, y, rect)) continue;
-
-      const edgeType = isStart
-        ? ActiveDropTargetEntityType.CANVAS_START
-        : ActiveDropTargetEntityType.CANVAS_END;
-
-      return [
-        {
-          id: droppable.id,
-          data: {
-            droppableContainer: droppable,
-            value: {
-              type: edgeType,
-              containerId: edgeType,
-              rect: {
-                width: rect.width,
-                height: rect.height,
-              },
-            } satisfies ActiveDropTargetEntity,
-          },
-        },
-      ];
     }
 
     // Pass 3: Standard containers (tab grouping vs vertical/horizontal splitting)

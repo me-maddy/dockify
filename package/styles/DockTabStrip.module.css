@@ -48,14 +48,19 @@
   transition: color 140ms ease, background-color 140ms ease, opacity 140ms ease;
 }
 
-.dragHandle:hover {
+.dragHandle:hover:not(:disabled) {
   opacity: 1;
   background-color: var(--dockify-surface-hover, #e2e8f0);
   color: var(--dockify-text, #0f172a);
 }
 
-.dragHandle:active {
+.dragHandle:active:not(:disabled) {
   cursor: grabbing;
+}
+
+.dragHandle:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
 
 .gripIcon {
@@ -131,6 +136,11 @@
 
 .emptyDragSpace:active {
   cursor: grabbing;
+}
+
+.emptyDragSpaceStatic,
+.emptyDragSpaceStatic:active {
+  cursor: default;
 }
 
 .actionsDivider {

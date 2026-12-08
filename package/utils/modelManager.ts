@@ -242,6 +242,72 @@ function simplifyGroupTree(node: ModelNode, isTopLevelColumn: boolean): void {
   }
 }
 
+function computeBoundedRowWidths(
+  children: ModelNode[],
+  usableWidth: number,
+  config: DockConfig,
+): { widths: number[]; wasClamped: boolean } {
+  const n = children.length;
+  if (n === 0) return { widths: [], wasClamped: false };
+
+  const mins = children.map((c) => getNodeMinWidth(c, config));
+  const maxs = children.map((c) => getNodeMaxWidth(c, config) ?? Infinity);
+  const shares = children.map((c) => Math.max(0, c.sizePercentage ?? 100));
+  const widths = new Array<number>(n).fill(0);
+  const locked = new Array<boolean>(n).fill(false);
+  let wasClamped = false;
+
+  for (let pass = 0; pass <= n; pass++) {
+    let lockedSum = 0;
+    let unlockedShareSum = 0;
+    let unlockedCount = 0;
+
+    for (let i = 0; i < n; i++) {
+      if (locked[i]) {
+        lockedSum += widths[i];
+      } else {
+        unlockedShareSum += shares[i];
+        unlockedCount++;
+      }
+    }
+
+    if (unlockedCount === 0) break;
+
+    const remaining = Math.max(0, usableWidth - lockedSum);
+    let newlyLocked = false;
+
+    for (let i = 0; i < n; i++) {
+      if (locked[i]) continue;
+      const weight =
+        unlockedShareSum > 0 ? shares[i] / unlockedShareSum : 1 / unlockedCount;
+      const target = remaining * weight;
+
+      if (target < mins[i]) {
+        widths[i] = mins[i];
+        locked[i] = true;
+        newlyLocked = true;
+        wasClamped = true;
+      } else if (target > maxs[i]) {
+        widths[i] = maxs[i];
+        locked[i] = true;
+        newlyLocked = true;
+        wasClamped = true;
+      } else {
+        widths[i] = target;
+      }
+    }
+
+    if (!newlyLocked) break;
+  }
+
+  return {
+    widths: widths.map((w, i) =>
+      Math.min(maxs[i], Math.max(mins[i], Math.round(w))),
+    ),
+    wasClamped,
+  };
+}
+
 function normalizeNodeGeometry(
   node: ModelNode,
   availableWidth: number,
@@ -253,7 +319,9 @@ function normalizeNodeGeometry(
     node.minHeight = getNodeMinHeight(node, config);
     node.maxWidth = getNodeMaxWidth(node, config);
     node.maxHeight = getNodeMaxHeight(node, config);
-    node.width = Math.max(Math.round(availableWidth), node.minWidth);
+    const boundedW = Math.max(Math.round(availableWidth), node.minWidth);
+    node.width =
+      node.maxWidth !== undefined ? Math.min(boundedW, node.maxWidth) : boundedW;
 
     const panels = node.panels || [];
     for (const panel of panels) {
@@ -271,12 +339,23 @@ function normalizeNodeGeometry(
 
   if (node.direction === DockDirection.ROW) {
     const usableWidth = Math.max(0, availableWidth - gutterTotal);
-    for (const child of children) {
-      const share = (child.sizePercentage ?? 100) / 100;
-      const childWidth = Math.round(usableWidth * share);
+    const { widths, wasClamped } = computeBoundedRowWidths(
+      children,
+      usableWidth,
+      config,
+    );
+    const totalDistributed = widths.reduce((sum, w) => sum + w, 0);
+
+    for (let i = 0; i < children.length; i++) {
+      const child = children[i];
+      if (wasClamped && totalDistributed > 0) {
+        child.sizePercentage = Number(
+          ((widths[i] / totalDistributed) * 100).toFixed(2),
+        );
+      }
       normalizeNodeGeometry(
         child,
-        childWidth,
+        widths[i],
         effectiveHeightPercent,
         config,
       );
@@ -301,7 +380,9 @@ function normalizeNodeGeometry(
   node.minHeight = getNodeMinHeight(node, config);
   node.maxWidth = getNodeMaxWidth(node, config);
   node.maxHeight = getNodeMaxHeight(node, config);
-  node.width = Math.max(Math.round(availableWidth), node.minWidth);
+  const boundedW = Math.max(Math.round(availableWidth), node.minWidth);
+  node.width =
+    node.maxWidth !== undefined ? Math.min(boundedW, node.maxWidth) : boundedW;
 }
 
 /**
@@ -345,6 +426,7 @@ function createContainerForPanel(
     minWidth: panelMinW,
     minHeight: panelMinH,
     maxWidth: panel.maxWidth,
+    maxHeight: panel.maxHeight,
     sizePercentage,
   };
 }
@@ -428,6 +510,16 @@ export function addPanelToModel(
   config: DockConfig = DEFAULT_DOCK_CONFIG,
 ): Model {
   const next = cloneModel(model);
+
+  // Guard against duplicate panel IDs anywhere in the model tree
+  const existingInModel = findPanel(next, panel.id);
+  if (existingInModel) {
+    if (target?.activate !== false) {
+      existingInModel.container.activePanelId = existingInModel.panel.id;
+    }
+    return next;
+  }
+
   const panelMinW = getPanelMinWidth(panel, config);
   const prefWidth = Math.max(
     panel.width || config.constraints.defaultPanelWidth,
@@ -583,15 +675,22 @@ export function removePanelFromModel(
     container.activePanelId = panels[panelIdx]?.id ?? panels[0]?.id ?? "";
   }
 
-  if (panels.length === 0 && removeEmptyContainer) {
-    const siblings = parentGroup.children || [];
-    siblings.splice(indexInParent, 1);
-    scalePercentagesTo100(siblings);
-    simplifyGroupTree(column, true);
+  if (panels.length === 0) {
+    if (removeEmptyContainer) {
+      const siblings = parentGroup.children || [];
+      siblings.splice(indexInParent, 1);
+      scalePercentagesTo100(siblings);
+      simplifyGroupTree(column, true);
 
-    if (!column.children || column.children.length === 0) {
-      next.columns = next.columns.filter((c) => c.id !== column.id);
-      return next;
+      if (!column.children || column.children.length === 0) {
+        next.columns = next.columns.filter((c) => c.id !== column.id);
+        return next;
+      }
+    } else {
+      container.minWidth = config.constraints.defaultContainerMinWidth;
+      container.minHeight = config.constraints.defaultContainerMinHeight;
+      container.maxWidth = undefined;
+      container.maxHeight = undefined;
     }
   }
 

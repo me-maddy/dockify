@@ -189,11 +189,12 @@ export function validateDropTarget(
     rectWidth > 0 ? rectWidth : (targetContainer?.width ?? reqMinWidth);
   const availHeight = rectHeight > 0 ? rectHeight : reqMinHeight;
 
-  // Intra-container tab reorder is always valid.
+  // Intra-container center tab reorder or 1-panel self-drop (no-op) is valid.
   if (
     dragEntity.type === ActiveDragEntityType.PANEL &&
     dragEntity.containerId === dropTarget.containerId &&
-    dropTarget.zone === DockZone.Center
+    (dropTarget.zone === DockZone.Center ||
+      (targetContainer?.panels?.length ?? 0) <= 1)
   ) {
     return {
       isValid: true,

@@ -335,10 +335,7 @@ export function useContainerResize(
         }
         rafRef.current = requestAnimationFrame(() => {
           if (autoScrollRafRef.current === null && scrollEl) {
-            const realScrollOffset = scrollEl.scrollLeft - startScrollLeft;
-            if (realScrollOffset !== 0) {
-              virtualScrollOffset = realScrollOffset;
-            }
+            virtualScrollOffset = scrollEl.scrollLeft - startScrollLeft;
           }
           applyResize(latestClientX, latestClientY, virtualScrollOffset, false);
           ensureAutoScrollLoop();

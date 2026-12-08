@@ -69,9 +69,6 @@ const DockContainerView: React.FC<DockContainerViewProps> = ({
   const validation = isThisContainerTarget
     ? activeDropTargetEntity?.validation
     : undefined;
-  const isInvalidDrop = Boolean(
-    isThisContainerTarget && validation && !validation.isValid,
-  );
 
   const isDraggingSelfContainer =
     activeDragEntity?.type === ActiveDragEntityType.CONTAINER &&
@@ -80,6 +77,14 @@ const DockContainerView: React.FC<DockContainerViewProps> = ({
     activeDragEntity?.type === ActiveDragEntityType.PANEL &&
     activeDragEntity.containerId === container.id &&
     panels.length <= 1;
+
+  const isInvalidDrop = Boolean(
+    isThisContainerTarget &&
+      !isDraggingSelfContainer &&
+      !isDraggingSoleSelfPanel &&
+      validation &&
+      !validation.isValid,
+  );
 
   const isTabBarTarget =
     isThisContainerTarget &&

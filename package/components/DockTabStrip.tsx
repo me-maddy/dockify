@@ -238,6 +238,7 @@ const DockTabStrip: React.FC<DockTabStripProps> = ({
     isDragging: isContainerDragging,
   } = useDraggable({
     id: `container-${containerId}`,
+    disabled: isMaximized,
     data: {
       type: ActiveDragEntityType.CONTAINER,
       containerId,
@@ -299,7 +300,12 @@ const DockTabStrip: React.FC<DockTabStripProps> = ({
         <button
           type="button"
           className={styles.dragHandle}
-          title="Drag container"
+          disabled={isMaximized}
+          title={
+            isMaximized
+              ? "Restore container before dragging"
+              : "Drag container"
+          }
           {...containerDragAttributes}
           {...containerDragListeners}
         >
@@ -432,8 +438,14 @@ const DockTabStrip: React.FC<DockTabStripProps> = ({
 
       {/* Empty space filler for container dragging */}
       <div
-        className={styles.emptyDragSpace}
-        title="Drag container (double-click to maximize)"
+        className={`${styles.emptyDragSpace} ${
+          isMaximized ? styles.emptyDragSpaceStatic : ""
+        }`}
+        title={
+          isMaximized
+            ? "Double-click to restore"
+            : "Drag container (double-click to maximize)"
+        }
         onDoubleClick={(e) => {
           e.stopPropagation();
           toggleMaximizedContainer?.(containerId);

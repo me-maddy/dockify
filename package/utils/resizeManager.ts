@@ -87,6 +87,29 @@ function findAncestorSplit(
   return null;
 }
 
+function computeContainerHeightFromAncestorSplit(
+  ancestors: AncestorStep[],
+  splitStep: AncestorStep,
+  splitChildNewHeight: number,
+  config: DockConfig,
+): number {
+  const splitIdx = ancestors.indexOf(splitStep);
+  if (splitIdx === -1) return splitChildNewHeight;
+
+  let currentHeight = splitChildNewHeight;
+  for (let i = splitIdx + 1; i < ancestors.length; i++) {
+    const step = ancestors[i];
+    if (step.group.direction === DockDirection.COLUMN) {
+      const children = step.group.children || [];
+      const gutters = Math.max(0, children.length - 1) * config.splitterSize;
+      const usableH = Math.max(0, currentHeight - gutters);
+      const child = children[step.childIndex];
+      currentHeight = usableH * ((child?.sizePercentage ?? 100) / 100);
+    }
+  }
+  return currentHeight;
+}
+
 /**
  * Determines which borders of a container can actually be resized based on its position
  * in the column/row tree.
@@ -383,18 +406,12 @@ export function applyContainerBorderResize(
         config,
       );
       normalizeColumnGeometry(path.column, config);
-      const bottomChild = (colSplit.group.children || [])[colSplit.childIndex];
-      finalHeight =
-        bottomChild.id === containerId ? res.newSecondPx : snapshot.containerHeight - (deltaY);
-      if (bottomChild.id !== containerId) {
-        const usableH = Math.max(
-          1,
-          groupHeight -
-            Math.max(0, (colSplit.group.children || []).length - 1) *
-              config.splitterSize,
-        );
-        finalHeight = ((bottomChild.sizePercentage ?? 50) / 100) * usableH;
-      }
+      finalHeight = computeContainerHeightFromAncestorSplit(
+        path.ancestors,
+        colSplit,
+        res.newSecondPx,
+        config,
+      );
       verticalClamped = res.wasClamped;
     }
   } else if (isBottom && capability.bottom.canResize) {
@@ -416,18 +433,12 @@ export function applyContainerBorderResize(
         config,
       );
       normalizeColumnGeometry(path.column, config);
-      const topChild = (colSplit.group.children || [])[colSplit.childIndex];
-      if (topChild.id === containerId) {
-        finalHeight = res.newFirstPx;
-      } else {
-        const usableH = Math.max(
-          1,
-          groupHeight -
-            Math.max(0, (colSplit.group.children || []).length - 1) *
-              config.splitterSize,
-        );
-        finalHeight = ((topChild.sizePercentage ?? 50) / 100) * usableH;
-      }
+      finalHeight = computeContainerHeightFromAncestorSplit(
+        path.ancestors,
+        colSplit,
+        res.newFirstPx,
+        config,
+      );
       verticalClamped = res.wasClamped;
     }
   }

@@ -5,7 +5,7 @@ import { ModelNode } from "../types/model";
 import { useDocking } from "../hooks";
 import styles from "../styles/DockColumn.module.css";
 import commonStyles from "../styles/Common.module.css";
-import { getNodeMinWidth } from "../utils/geometry";
+import { getColumnActualWidth, getNodeMinWidth } from "../utils/geometry";
 import { nodeContainsContainer } from "../utils/modelManager";
 import DockGroupView from "./DockGroupView";
 
@@ -26,11 +26,12 @@ const DockColumnView: React.FC<DockColumnViewProps> = ({ column }) => {
   }
 
   const derivedMinWidth = getNodeMinWidth(column, config);
+  const actualWidth = getColumnActualWidth(column, config);
 
   const columnStyle: React.CSSProperties = hasMaximizedContainer
     ? { width: "100%", flex: 1 }
     : {
-        width: `${Math.max(column.width, derivedMinWidth)}px`,
+        width: `${actualWidth}px`,
         minWidth: `${derivedMinWidth}px`,
       };
 
