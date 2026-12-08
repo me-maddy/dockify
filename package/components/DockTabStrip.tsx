@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { ModelNode, ModelNodePanel } from "../types/model";
 import { useDocking } from "../hooks";
@@ -12,6 +12,7 @@ import {
 import styles from "../styles/DockTabStrip.module.css";
 import { ActiveDragEntity } from "../types/docking";
 import { DraggableTab } from "./DraggableTab";
+import { TabOverflowMenu } from "./TabOverflowMenu";
 
 interface DockTabStripProps {
   panels: ModelNodePanel[];
@@ -31,11 +32,167 @@ const DockTabStrip: React.FC<DockTabStripProps> = ({
   container,
 }) => {
   const {
+    config,
     activeDragEntity,
     activeDropTargetEntity,
     toggleMaximizedContainer,
     handleOnCloseContainer,
   } = useDocking();
+
+  const tabsScrollerRef = useRef<HTMLDivElement | null>(null);
+  const [overflowState, setOverflowState] = useState({
+    hasOverflow: false,
+    canScrollLeft: false,
+    canScrollRight: false,
+  });
+
+  const measureOverflow = useCallback(() => {
+    const scroller = tabsScrollerRef.current;
+    if (!scroller) return;
+
+    const maxScrollLeft = scroller.scrollWidth - scroller.clientWidth;
+    const hasOverflow = maxScrollLeft > 1;
+    const canScrollLeft = hasOverflow && scroller.scrollLeft > 1;
+    const canScrollRight = hasOverflow && scroller.scrollLeft < maxScrollLeft - 1;
+
+    setOverflowState((prev) =>
+      prev.hasOverflow === hasOverflow &&
+      prev.canScrollLeft === canScrollLeft &&
+      prev.canScrollRight === canScrollRight
+        ? prev
+        : { hasOverflow, canScrollLeft, canScrollRight },
+    );
+  }, []);
+
+  useEffect(() => {
+    const scroller = tabsScrollerRef.current;
+    if (!scroller) return;
+
+    const rafId = requestAnimationFrame(measureOverflow);
+    const observer = new ResizeObserver(() => {
+      measureOverflow();
+    });
+    observer.observe(scroller);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      observer.disconnect();
+    };
+  }, [measureOverflow, panels]);
+
+  useEffect(() => {
+    if (!activePanelId) return;
+    const scroller = tabsScrollerRef.current;
+    if (!scroller) return;
+
+    const rafId = requestAnimationFrame(() => {
+      const activeTabEl = Array.from(scroller.children).find(
+        (child) => child.getAttribute("data-dockify-tab-id") === activePanelId,
+      ) as HTMLElement | undefined;
+
+      if (!activeTabEl) return;
+
+      const scrollerRect = scroller.getBoundingClientRect();
+      const tabRect = activeTabEl.getBoundingClientRect();
+      const pad = 4;
+
+      if (tabRect.left < scrollerRect.left + pad) {
+        scroller.scrollBy({
+          left: tabRect.left - scrollerRect.left - pad,
+          behavior: "smooth",
+        });
+      } else if (tabRect.right > scrollerRect.right - pad) {
+        scroller.scrollBy({
+          left: tabRect.right - scrollerRect.right + pad,
+          behavior: "smooth",
+        });
+      }
+    });
+
+    return () => cancelAnimationFrame(rafId);
+  }, [activePanelId, panels.length]);
+
+  useEffect(() => {
+    if (
+      activeDragEntity?.type !== ActiveDragEntityType.PANEL ||
+      !overflowState.hasOverflow
+    ) {
+      return;
+    }
+
+    let rafId: number | null = null;
+    let pointerX = 0;
+    let pointerY = 0;
+    const edgeThreshold = 26;
+    const buttonReach = 22;
+    const scrollSpeed = 7;
+
+    const stepAutoScroll = () => {
+      rafId = null;
+      const scroller = tabsScrollerRef.current;
+      if (!scroller) return;
+
+      const rect = scroller.getBoundingClientRect();
+      const inVerticalBand =
+        pointerY >= rect.top - 4 && pointerY <= rect.bottom + 4;
+      if (!inVerticalBand) return;
+
+      const maxScrollLeft = scroller.scrollWidth - scroller.clientWidth;
+      let delta = 0;
+
+      if (
+        pointerX >= rect.left - buttonReach &&
+        pointerX <= rect.left + edgeThreshold &&
+        scroller.scrollLeft > 0
+      ) {
+        delta = -scrollSpeed;
+      } else if (
+        pointerX >= rect.right - edgeThreshold &&
+        pointerX <= rect.right + buttonReach &&
+        scroller.scrollLeft < maxScrollLeft
+      ) {
+        delta = scrollSpeed;
+      }
+
+      if (delta !== 0) {
+        scroller.scrollLeft += delta;
+        rafId = requestAnimationFrame(stepAutoScroll);
+      }
+    };
+
+    const handlePointerMove = (event: PointerEvent) => {
+      pointerX = event.clientX;
+      pointerY = event.clientY;
+      if (rafId === null) {
+        rafId = requestAnimationFrame(stepAutoScroll);
+      }
+    };
+
+    window.addEventListener("pointermove", handlePointerMove, { passive: true });
+    return () => {
+      window.removeEventListener("pointermove", handlePointerMove);
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+      }
+    };
+  }, [activeDragEntity?.type, overflowState.hasOverflow]);
+
+  const handleScrollTabs = useCallback(
+    (direction: "left" | "right") => {
+      const scroller = tabsScrollerRef.current;
+      if (!scroller) return;
+
+      const step = Math.max(
+        config.tabs.scrollStepPx,
+        Math.round(scroller.clientWidth * 0.65),
+      );
+      scroller.scrollBy({
+        left: direction === "left" ? -step : step,
+        behavior: "smooth",
+      });
+    },
+    [config.tabs.scrollStepPx],
+  );
 
   const isDraggingSelfContainer =
     activeDragEntity?.type === ActiveDragEntityType.CONTAINER &&
@@ -127,7 +284,44 @@ const DockTabStrip: React.FC<DockTabStripProps> = ({
         </button>
       </div>
 
-      <div className={styles.tabsScroller} role="tablist">
+      {overflowState.hasOverflow &&
+        panels.length > 0 &&
+        config.tabs.showScrollButtons && (
+          <button
+            type="button"
+            className={styles.scrollButton}
+            disabled={!overflowState.canScrollLeft}
+            aria-label="Scroll tabs left"
+            title="Scroll tabs left"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              handleScrollTabs("left");
+            }}
+          >
+            <svg
+              className={styles.scrollIcon}
+              viewBox="0 0 16 16"
+              aria-hidden="true"
+            >
+              <path d="M10 3.5 5.5 8l4.5 4.5" />
+            </svg>
+          </button>
+        )}
+
+      <div
+        ref={tabsScrollerRef}
+        className={styles.tabsScroller}
+        role="tablist"
+        onScroll={measureOverflow}
+        onWheel={(e) => {
+          const el = tabsScrollerRef.current;
+          if (!el || el.scrollWidth <= el.clientWidth + 1) return;
+          if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && e.deltaY !== 0) {
+            el.scrollLeft += e.deltaY;
+          }
+        }}
+      >
         {panels.length === 0 ? (
           <span className={styles.emptySlotBadge}>Empty Slot</span>
         ) : (
@@ -164,6 +358,42 @@ const DockTabStrip: React.FC<DockTabStripProps> = ({
           {...containerDragListeners}
         />
       </div>
+
+      {overflowState.hasOverflow &&
+        panels.length > 0 &&
+        config.tabs.showScrollButtons && (
+          <button
+            type="button"
+            className={styles.scrollButton}
+            disabled={!overflowState.canScrollRight}
+            aria-label="Scroll tabs right"
+            title="Scroll tabs right"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              handleScrollTabs("right");
+            }}
+          >
+            <svg
+              className={styles.scrollIcon}
+              viewBox="0 0 16 16"
+              aria-hidden="true"
+            >
+              <path d="m6 3.5 4.5 4.5L6 12.5" />
+            </svg>
+          </button>
+        )}
+
+      {overflowState.hasOverflow &&
+        panels.length > 0 &&
+        config.tabs.showOverflowMenu && (
+          <TabOverflowMenu
+            panels={panels}
+            activePanelId={activePanelId}
+            columnId={columnId}
+            containerId={containerId}
+          />
+        )}
 
       <div className={styles.actionsDivider} aria-hidden="true" />
 

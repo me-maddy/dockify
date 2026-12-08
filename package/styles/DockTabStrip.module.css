@@ -71,7 +71,7 @@
   flex: 1;
   align-items: flex-end;
   gap: 2px;
-  padding-top: 4px;
+  padding: 4px 2px 0;
   box-sizing: border-box;
   overflow-x: auto;
   overflow-y: hidden;
@@ -98,8 +98,8 @@
 
 .emptyDragSpace {
   height: 100%;
-  min-width: 24px;
-  flex: 1;
+  min-width: 0;
+  flex: 1 1 0;
   align-self: stretch;
   cursor: grab;
   user-select: none;
@@ -163,4 +163,40 @@
   stroke-linecap: round;
   stroke-linejoin: round;
   stroke-width: 1.6;
+}
+
+.scrollButton {
+  display: inline-flex;
+  width: 22px;
+  height: 24px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  padding: 0;
+  color: var(--dockify-text-muted, #64748b);
+  cursor: pointer;
+  transition: color 140ms ease, background-color 140ms ease, opacity 140ms ease;
+}
+
+.scrollButton:hover:not(:disabled) {
+  background-color: var(--dockify-surface-hover, #e2e8f0);
+  color: var(--dockify-text, #0f172a);
+}
+
+.scrollButton:disabled {
+  opacity: 0.32;
+  cursor: default;
+}
+
+.scrollIcon {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.85;
 }

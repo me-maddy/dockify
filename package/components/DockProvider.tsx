@@ -71,6 +71,7 @@ export interface DockingContextValue {
     React.SetStateAction<ActiveResizeState | null>
   >;
   scrollContainerRef: React.RefObject<HTMLDivElement | null>;
+  canvasElementRef: React.RefObject<HTMLDivElement | null>;
   pendingScrollLeftRef: React.MutableRefObject<number | null>;
   savedScrollLeftRef: React.MutableRefObject<number | null>;
   availableWidgets?: DockWidgetTemplate[];
@@ -106,6 +107,7 @@ export function DockProvider({
   const [activeResizeState, setActiveResizeState] =
     useState<ActiveResizeState | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const canvasElementRef = useRef<HTMLDivElement | null>(null);
   const pendingScrollLeftRef = useRef<number | null>(null);
   const savedScrollLeftRef = useRef<number | null>(null);
   const [maximizedContainerId, setMaximizedContainerId] = useState<
@@ -244,6 +246,7 @@ export function DockProvider({
       activeResizeState,
       setActiveResizeState,
       scrollContainerRef,
+      canvasElementRef,
       pendingScrollLeftRef,
       savedScrollLeftRef,
       availableWidgets,

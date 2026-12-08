@@ -28,6 +28,7 @@ export const DockCanvas: React.FC<DockCanvasProps> = ({ className }) => {
     activeDropTargetEntity,
     activeResizeState,
     scrollContainerRef,
+    canvasElementRef,
     pendingScrollLeftRef,
     savedScrollLeftRef,
   } = useDocking();
@@ -127,6 +128,7 @@ export const DockCanvas: React.FC<DockCanvasProps> = ({ className }) => {
       onDragEnd={handleDragEnd}
     >
       <div
+        ref={canvasElementRef}
         className={`${styles.canvas} ${className ?? ""}`}
         data-theme={config.theme}
         style={canvasStyle}

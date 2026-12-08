@@ -43,6 +43,12 @@ export interface DockBehaviorOptions {
   removeEmptyContainerOnClose: boolean;
 }
 
+export interface DockTabOptions {
+  showScrollButtons: boolean;
+  showOverflowMenu: boolean;
+  scrollStepPx: number;
+}
+
 export interface DockLabels {
   dropTop: string;
   dropBottom: string;
@@ -73,6 +79,7 @@ export interface DockConfig {
   drag: DockDragOptions;
   resize: DockResizeOptions;
   behavior: DockBehaviorOptions;
+  tabs: DockTabOptions;
   labels: DockLabels;
 }
 
@@ -86,6 +93,7 @@ export interface DockConfigInput {
   drag?: Partial<DockDragOptions>;
   resize?: Partial<DockResizeOptions>;
   behavior?: Partial<DockBehaviorOptions>;
+  tabs?: Partial<DockTabOptions>;
   labels?: Partial<DockLabels>;
 }
 

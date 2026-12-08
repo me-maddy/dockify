@@ -24,6 +24,7 @@ export const DEFAULT_RESIZE_EDGE_HIT_SIZE = 5;
 export const DEFAULT_RESIZE_CORNER_HIT_SIZE = 10;
 export const DEFAULT_RESIZE_AUTO_SCROLL_THRESHOLD = 40;
 export const DEFAULT_RESIZE_AUTO_SCROLL_SPEED = 14;
+export const DEFAULT_TAB_SCROLL_STEP_PX = 140;
 
 export const DEFAULT_DOCK_LABELS = {
   dropTop: "Split Above (Top)",
@@ -89,6 +90,11 @@ export const DEFAULT_DOCK_CONFIG: DockConfig = {
     keepEmptyContainerOnDragOut: true,
     removeEmptyContainerOnClose: true,
   },
+  tabs: {
+    showScrollButtons: true,
+    showOverflowMenu: true,
+    scrollStepPx: DEFAULT_TAB_SCROLL_STEP_PX,
+  },
   labels: { ...DEFAULT_DOCK_LABELS },
 };
 
@@ -119,6 +125,10 @@ export function resolveDockConfig(input?: DockConfigInput): DockConfig {
     behavior: {
       ...DEFAULT_DOCK_CONFIG.behavior,
       ...input.behavior,
+    },
+    tabs: {
+      ...DEFAULT_DOCK_CONFIG.tabs,
+      ...input.tabs,
     },
     labels: {
       ...DEFAULT_DOCK_CONFIG.labels,

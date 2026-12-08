@@ -41,6 +41,7 @@ export type {
   DockDragOptions,
   DockResizeOptions,
   DockBehaviorOptions,
+  DockTabOptions,
   DockLabels,
   DockWidgetTemplate,
   EmptyContainerContext,

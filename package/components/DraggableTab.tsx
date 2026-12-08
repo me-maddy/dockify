@@ -72,6 +72,7 @@ export const DraggableTab: React.FC<DraggableTabProps> = ({
       {...listeners}
       role="tab"
       aria-selected={isSelected}
+      data-dockify-tab-id={panel.id}
       className={`${styles.tab} ${isSelected ? styles.selected : ""} ${
         isDragging ? styles.dragging : ""
       }`}

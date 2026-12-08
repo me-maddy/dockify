@@ -82,8 +82,31 @@ export const dockCollisionDetection: (
           | undefined;
         if (!data || data.type !== ActiveDropTargetEntityType.TAB) continue;
 
-        const rect = droppableContainer.rect.current;
-        if (!rect || !isPointInsideRect(x, y, rect)) continue;
+        const tabNode = droppableContainer.node.current;
+        const rect = tabNode
+          ? tabNode.getBoundingClientRect()
+          : droppableContainer.rect.current;
+        if (!rect) continue;
+
+        const scrollerRect = tabNode?.parentElement?.getBoundingClientRect();
+        const visibleRect: ClientRect = scrollerRect
+          ? {
+              left: Math.max(rect.left, scrollerRect.left),
+              right: Math.min(rect.right, scrollerRect.right),
+              top: Math.max(rect.top, scrollerRect.top),
+              bottom: Math.min(rect.bottom, scrollerRect.bottom),
+              width: 0,
+              height: 0,
+            }
+          : rect;
+
+        if (
+          visibleRect.left >= visibleRect.right ||
+          visibleRect.top >= visibleRect.bottom ||
+          !isPointInsideRect(x, y, visibleRect)
+        ) {
+          continue;
+        }
 
         const width = rect.width;
         const relX = width > 0 ? (x - rect.left) / width : 0;
